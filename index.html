@@ -1,0 +1,2627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>太阳系小探险 · 3D 立体宇宙</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #030612;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", system-ui, -apple-system, sans-serif;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      background: rgba(10, 18, 38, 0.76);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 197, 255, 0.22);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-pill {
+      background: rgba(14, 24, 50, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 197, 255, 0.24);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .glass-pill:active {
+      transform: scale(0.94);
+    }
+
+    .glass-pill.active-btn {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: rgba(125, 211, 252, 0.85);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+    }
+
+    /* Hide scrollbar for planet dock */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .planet-btn {
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .planet-btn:hover {
+      transform: translateY(-3px);
+    }
+
+    .planet-btn:active {
+      transform: scale(0.92);
+    }
+
+    .planet-btn.selected {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: rgba(125, 211, 252, 0.9);
+      transform: translateY(-4px) scale(1.06);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+    }
+
+    .planet-orb {
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      position: relative;
+      flex-shrink: 0;
+      box-shadow: inset -6px -6px 12px rgba(0, 0, 0, 0.55), 0 0 10px rgba(255, 255, 255, 0.15);
+    }
+
+    .saturn-mini-ring {
+      position: absolute;
+      width: 54px;
+      height: 15px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) rotate(-18deg);
+      border-radius: 50%;
+      border: 3px solid rgba(235, 206, 152, 0.85);
+      box-shadow: 0 0 4px rgba(235, 206, 152, 0.45);
+      pointer-events: none;
+    }
+
+    .uranus-mini-ring {
+      position: absolute;
+      width: 48px;
+      height: 12px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) rotate(76deg);
+      border-radius: 50%;
+      border: 1.5px solid rgba(165, 243, 252, 0.65);
+      pointer-events: none;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 22px rgba(251, 191, 36, 0.55), 0 0 48px rgba(245, 158, 11, 0.35); transform: scale(1); }
+      50% { box-shadow: 0 0 32px rgba(251, 191, 36, 0.85), 0 0 64px rgba(245, 158, 11, 0.5); transform: scale(1.03); }
+    }
+
+    .launch-btn {
+      animation: pulseGlow 2.4s ease-in-out infinite;
+    }
+
+    @keyframes soundWave {
+      0%, 100% { height: 6px; }
+      50% { height: 18px; }
+    }
+
+    .wave-bar {
+      width: 3px;
+      border-radius: 3px;
+      background: #7dd3fc;
+      animation: soundWave 0.65s ease-in-out infinite;
+    }
+
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+
+    .floating-label {
+      position: fixed;
+      z-index: 5;
+      pointer-events: none;
+      transform: translate(-50%, -135%);
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(241, 245, 249, 0.92);
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 12px rgba(0, 0, 0, 0.8);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(8, 15, 34, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      white-space: nowrap;
+      transition: opacity 0.2s ease;
+    }
+
+    .floating-label.is-selected {
+      background: rgba(14, 116, 144, 0.72);
+      border-color: rgba(125, 211, 252, 0.85);
+      color: #ffffff;
+      font-size: 13px;
+    }
+
+    .info-card-enter {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease;
+    }
+
+    .info-card-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(30px) scale(0.96);
+    }
+
+    .speak-box {
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .speak-box:hover {
+      border-color: rgba(125, 211, 252, 0.55);
+      background: rgba(30, 58, 108, 0.42);
+    }
+
+    .speak-box:active {
+      transform: scale(0.97);
+    }
+
+    .speak-box.speaking-active {
+      border-color: rgba(125, 211, 252, 0.95) !important;
+      background: rgba(14, 116, 144, 0.34) !important;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.42), inset 0 0 12px rgba(125, 211, 252, 0.18);
+    }
+
+    .speak-hint-icon {
+      opacity: 0.72;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .speak-box.speaking-active .speak-hint-icon {
+      opacity: 1;
+      transform: scale(1.18);
+    }
+
+    @media (max-width: 767px) {
+      .info-card-hidden {
+        transform: translateY(30px) scale(0.96);
+      }
+      .planet-orb {
+        width: 32px;
+        height: 32px;
+      }
+      .saturn-mini-ring {
+        width: 46px;
+        height: 13px;
+      }
+      .uranus-mini-ring {
+        width: 40px;
+        height: 10px;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- 3D WebGL Scene Container -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Planet Name Labels -->
+  <div id="labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- Launch Welcome Overlay (unlocks iPad Safari audio & speech on tap) -->
+  <div id="launch-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-slate-950/60 backdrop-blur-sm transition-opacity duration-500">
+    <div class="glass-panel max-w-md w-full rounded-3xl p-7 text-center border border-sky-300/30">
+      <div class="text-5xl mb-3">🚀✨</div>
+      <h1 class="text-3xl font-extrabold tracking-wide text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-sky-200 to-indigo-200 mb-2">
+        太阳系小探险
+      </h1>
+      <p class="text-sky-100/90 text-base leading-relaxed mb-6">
+        点击发光的太阳、八大行星、月球和冥王星，<br />听听它们的宇宙故事，看看它们怎么自转和公转吧！
+      </p>
+      <button id="btn-start" type="button" class="launch-btn w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500 text-slate-950 font-extrabold text-xl tracking-wide cursor-pointer">
+        出发去太空！
+      </button>
+      <p class="text-xs text-slate-400 mt-4">
+        单指拖动旋转星空 · 双指捏合缩放 · 点星球听语音讲解
+      </p>
+    </div>
+  </div>
+
+  <!-- Top Controls Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex items-center justify-between gap-2">
+    <!-- Brand / Status Badge -->
+    <div class="pointer-events-auto glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2.5 max-w-[46%] sm:max-w-none">
+      <span class="text-xl leading-none">🌌</span>
+      <div class="truncate">
+        <div class="text-sm sm:text-base font-bold text-white leading-tight truncate">太阳系小探险</div>
+        <div id="mode-subtitle" class="text-[11px] sm:text-xs text-sky-300 leading-tight truncate">全景宇宙 · 点一颗星球出发</div>
+      </div>
+    </div>
+
+    <!-- Action Controls -->
+    <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+      <button id="btn-overview" type="button" class="glass-pill active-btn rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5 cursor-pointer" title="回到全景视角">
+        <span>🔭</span><span class="hidden sm:inline">全景</span>
+      </button>
+      <button id="btn-meteor" type="button" class="glass-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-amber-200 flex items-center gap-1.5 cursor-pointer" title="召唤一颗流星">
+        <span>🌠</span><span class="hidden md:inline">流星</span>
+      </button>
+      <button id="btn-play-pause" type="button" class="glass-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5 cursor-pointer" title="暂停或继续运转">
+        <span id="icon-play-pause">⏸️</span><span id="label-play-pause" class="hidden sm:inline">暂停</span>
+      </button>
+      <button id="btn-speed" type="button" class="glass-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-sky-200 flex items-center gap-1.5 cursor-pointer" title="切换运转速度">
+        <span>⚡</span><span id="label-speed">正常</span>
+      </button>
+      <button id="btn-labels" type="button" class="glass-pill active-btn rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5 cursor-pointer" title="显示或隐藏星球名字">
+        <span>🏷️</span><span class="hidden md:inline">名称</span>
+      </button>
+      <button id="btn-voice-settings" type="button" class="glass-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-pink-200 flex items-center gap-1.5 cursor-pointer" title="切换自然音色或导入豆包配音">
+        <span>🎙️</span><span class="hidden sm:inline">音色</span>
+      </button>
+      <button id="btn-audio" type="button" class="glass-pill active-btn rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5 cursor-pointer" title="开启或关闭语音和音效">
+        <span id="icon-audio">🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast notification for meteor / mode feedback -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div id="toast-text" class="glass-pill rounded-full px-4 py-1.5 text-sm font-semibold text-amber-200 border border-amber-300/40 whitespace-nowrap">
+      ✨ 哇！一颗流星划过星空！
+    </div>
+  </div>
+
+  <!-- Planet Info Floating Card (Every box is tap-to-speak for a 4-year-old!) -->
+  <aside id="info-card" class="info-card-enter info-card-hidden fixed z-20 right-3 sm:right-5 top-16 sm:top-20 w-[calc(100%-24px)] sm:w-80 md:w-96 max-h-[calc(100vh-175px)] overflow-y-auto no-scrollbar glass-panel rounded-3xl p-4 sm:p-5">
+    <!-- Card Header (Tappable) -->
+    <div class="flex items-start justify-between gap-2.5 mb-3">
+      <button id="box-header" type="button" class="speak-box flex-1 text-left rounded-2xl px-2.5 py-1.5 -ml-1.5 border border-transparent">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 id="card-name" class="text-2xl sm:text-3xl font-extrabold text-white tracking-wide">地球</h2>
+          <span id="card-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-500/30 text-sky-200 border border-sky-400/40">蓝色家园</span>
+          <span class="speak-hint-icon text-sm">🔊</span>
+        </div>
+        <div id="card-en" class="text-xs text-slate-400 mt-0.5 font-medium">Earth · 太阳系第 3 颗行星</div>
+      </button>
+      <button id="btn-close-card" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center text-lg font-bold flex-shrink-0 cursor-pointer" aria-label="关闭卡片">
+        ✕
+      </button>
+    </div>
+
+    <!-- Voice Replay Bar -->
+    <button id="btn-speak" type="button" class="w-full mb-3 py-2.5 px-4 rounded-2xl bg-gradient-to-r from-sky-500/85 to-indigo-500/85 hover:from-sky-400 hover:to-indigo-400 text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-lg shadow-sky-900/40 transition-transform active:scale-95 cursor-pointer">
+      <span>🔊</span>
+      <span id="btn-speak-label">听听它的故事</span>
+      <span id="speaking-waves" class="hidden items-center gap-1 ml-1">
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+        <span class="wave-bar"></span>
+      </span>
+    </button>
+
+    <!-- Rotation & Revolution Interactive Controls -->
+    <div class="grid grid-cols-3 gap-2 mb-3">
+      <button id="btn-mode-closeup" type="button" class="demo-mode-btn glass-pill active-btn rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+        <div class="text-lg leading-none mb-1">🔭</div>
+        <div class="text-xs font-bold text-white">近距离</div>
+      </button>
+      <button id="btn-mode-rotation" type="button" class="demo-mode-btn glass-pill rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+        <div class="text-lg leading-none mb-1">🌀</div>
+        <div class="text-xs font-bold text-white">看自转</div>
+      </button>
+      <button id="btn-mode-revolution" type="button" class="demo-mode-btn glass-pill rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+        <div class="text-lg leading-none mb-1">🪐</div>
+        <div class="text-xs font-bold text-white">看公转</div>
+      </button>
+    </div>
+
+    <!-- Active Demo Explanation Box (Tappable) -->
+    <button id="demo-callout" type="button" class="speak-box hidden w-full text-left mb-3 rounded-2xl bg-sky-500/15 border border-sky-400/35 px-3.5 py-2.5 text-xs sm:text-sm text-sky-100 leading-relaxed flex items-start justify-between gap-2">
+      <span id="demo-callout-text"></span>
+      <span class="speak-hint-icon text-xs flex-shrink-0 mt-0.5">🔊</span>
+    </button>
+
+    <!-- Kid-friendly Story Box (Tappable) -->
+    <button id="box-story" type="button" class="speak-box w-full text-left rounded-2xl bg-slate-900/60 border border-white/12 p-3.5 mb-3">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[11px] font-bold text-sky-300/90">📖 星球小故事 · 点我听</span>
+        <span class="speak-hint-icon text-xs">🔊</span>
+      </div>
+      <p id="card-story" class="text-sm sm:text-[15px] text-slate-100 leading-relaxed font-medium">
+        地球是我们居住的美丽家园！
+      </p>
+    </button>
+
+    <!-- Orbit & Spin Fact Chips (Both Tappable!) -->
+    <div class="grid grid-cols-2 gap-2 mb-3">
+      <button id="box-rotation" type="button" class="speak-box text-left rounded-2xl bg-white/5 border border-white/12 p-2.5">
+        <div class="flex items-center justify-between mb-0.5">
+          <span class="text-[11px] text-sky-300 font-semibold">🌀 自转一圈</span>
+          <span class="speak-hint-icon text-[11px]">🔊</span>
+        </div>
+        <div id="card-rotation" class="text-xs sm:text-sm font-bold text-white">1 天</div>
+      </button>
+      <button id="box-revolution" type="button" class="speak-box text-left rounded-2xl bg-white/5 border border-white/12 p-2.5">
+        <div class="flex items-center justify-between mb-0.5">
+          <span class="text-[11px] text-amber-300 font-semibold">🪐 公转一圈</span>
+          <span class="speak-hint-icon text-[11px]">🔊</span>
+        </div>
+        <div id="card-revolution" class="text-xs sm:text-sm font-bold text-white">1 年</div>
+      </button>
+    </div>
+
+    <!-- Fun Fact Box (Tappable) -->
+    <button id="box-funfact" type="button" class="speak-box w-full text-left rounded-2xl bg-amber-400/10 border border-amber-300/25 px-3.5 py-2.5">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[11px] font-bold text-amber-300">💡 趣味小秘密 · 点我听</span>
+        <span class="speak-hint-icon text-xs">🔊</span>
+      </div>
+      <p id="card-funfact" class="text-xs sm:text-sm text-amber-100/95 leading-relaxed">
+        小秘密加载中...
+      </p>
+    </button>
+  </aside>
+
+  <!-- Voice Studio Modal (Natural Voice Picker + Doubao / Custom MP3 Import + Parent Recorder) -->
+  <div id="voice-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass-panel max-w-lg w-full max-h-[88vh] overflow-y-auto no-scrollbar rounded-3xl p-5 sm:p-6 border border-sky-300/30">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
+            <span>🎙️</span><span>自然语音与配音设置</span>
+          </h3>
+          <p class="text-xs text-slate-300 mt-0.5">选择更温柔的人声，或导入豆包/剪映/爸妈录制的音频</p>
+        </div>
+        <button id="btn-close-voice-modal" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center font-bold cursor-pointer">✕</button>
+      </div>
+
+      <!-- Section 1: Device / Browser Natural Voices -->
+      <div class="rounded-2xl bg-slate-900/60 border border-white/10 p-4 mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-sm font-bold text-sky-200">1. 选择本机更自然的中文音色</div>
+          <button id="btn-test-voice" type="button" class="text-xs font-bold px-3 py-1 rounded-full bg-sky-500/30 hover:bg-sky-500/50 text-sky-100 border border-sky-400/40 cursor-pointer">🔊 试听</button>
+        </div>
+        <select id="voice-select" class="w-full rounded-xl bg-slate-950/80 border border-sky-400/30 text-slate-100 text-xs sm:text-sm px-3 py-2.5 mb-3 outline-none">
+          <option value="">正在检测可用中文音色...</option>
+        </select>
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <label for="voice-rate" class="text-xs text-slate-300 whitespace-nowrap">语速：<span id="voice-rate-val" class="text-sky-300 font-bold">0.92x</span></label>
+          <input id="voice-rate" type="range" min="0.72" max="1.15" step="0.02" value="0.92" class="w-full accent-sky-400 cursor-pointer" />
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          💡 iPad 变自然小技巧：在 iPad「设置 → 辅助功能 → 朗读内容 → 声音 → 中文」下载 <strong class="text-sky-200">Siri</strong> 或 <strong class="text-sky-200">增强版</strong> 声音；或用 Edge 浏览器选择 <strong class="text-sky-200">晓晓 (Xiaoxiao Online)</strong>，几乎没有机械味。
+        </p>
+      </div>
+
+      <!-- Section 2: Import Doubao / Jianying / Parent Custom Audio -->
+      <div class="rounded-2xl bg-slate-900/60 border border-amber-300/25 p-4 mb-3">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="text-sm font-bold text-amber-200">2. 导入豆包配音 / 爸妈真人录音</div>
+          <button id="btn-copy-scripts" type="button" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/35 text-amber-100 border border-amber-300/40 cursor-pointer">📋 复制全部台词</button>
+        </div>
+        <p class="text-xs text-slate-300 leading-relaxed mb-3">
+          把台词粘贴到<strong class="text-amber-200">豆包 / 火山引擎 / 剪映</strong>导出温柔童声 MP3，或直接用下方按钮现场录制爸妈的声音，导入后会自动保存在本设备！
+        </p>
+
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <select id="custom-planet-select" class="rounded-xl bg-slate-950/80 border border-white/15 text-slate-100 text-xs px-2.5 py-2 outline-none"></select>
+          <select id="custom-slot-select" class="rounded-xl bg-slate-950/80 border border-white/15 text-slate-100 text-xs px-2.5 py-2 outline-none">
+            <option value="intro">🌟 自我介绍/故事</option>
+            <option value="rotation">🌀 自转讲解</option>
+            <option value="revolution">🪐 公转讲解</option>
+            <option value="funfact">💡 趣味小秘密</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <label class="flex-1 text-center py-2 px-3 rounded-xl bg-indigo-500/35 hover:bg-indigo-500/50 border border-indigo-300/40 text-xs font-bold text-white cursor-pointer">
+            📂 导入 MP3/M4A 音频
+            <input id="input-custom-audio" type="file" accept="audio/*" class="hidden" />
+          </label>
+          <button id="btn-record-voice" type="button" class="flex-1 py-2 px-3 rounded-xl bg-rose-500/35 hover:bg-rose-500/50 border border-rose-300/40 text-xs font-bold text-white cursor-pointer">
+            🔴 现场录一段
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between text-xs text-slate-300 bg-white/5 rounded-xl px-3 py-2">
+          <span id="custom-audio-status">已保存自定义配音：0 条</span>
+          <button id="btn-clear-custom-audio" type="button" class="text-rose-300 hover:text-rose-200 font-semibold cursor-pointer">清空自定义</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Planet Selector Dock (Large touch targets for 4-year-olds on iPad) -->
+  <nav class="fixed bottom-0 left-0 right-0 z-20 px-2 pb-3 sm:pb-4 pt-1 pointer-events-none flex justify-center">
+    <div id="planet-dock" class="pointer-events-auto glass-panel rounded-3xl px-2.5 py-2 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar max-w-full">
+      <!-- Populated dynamically from CELESTIAL_BODIES -->
+    </div>
+  </nav>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. CELESTIAL BODIES DATA (Kid-friendly + Astronomically grounded)
+      // ============================================================
+      const CELESTIAL_BODIES = [
+        {
+          id: 'sun',
+          name: '太阳',
+          en: 'Sun · 太阳系中心的大恒星',
+          badge: '温暖大火球',
+          badgeColor: 'bg-amber-500/30 text-amber-200 border-amber-400/50',
+          radius: 7.2,
+          orbitRadius: 0,
+          orbitSpeed: 0,
+          rotationSpeed: 0.16,
+          axialTilt: 7.25,
+          orbitInclination: 0,
+          orbitColor: 0xffaa33,
+          dockGradient: 'radial-gradient(circle at 35% 35%, #fff7b2 0%, #ffb703 45%, #e85d04 85%, #9d0208 100%)',
+          rotationText: '约 25 天',
+          revolutionText: '带大家一起飞',
+          story: '太阳是太阳系里最大、最亮的火球！它像一盏超级大太阳灯，每天给大家送来温暖的阳光。',
+          funFact: '太阳非常非常大，里面可以装下 130 万个地球呢！所有行星都绕着它转圈圈。',
+          voiceIntro: '你好呀，我是太阳！我是太阳系里最大、最亮的火球。每天早上叫你起床的温暖阳光，都是我送给地球的礼物哦！',
+          voiceRotation: '看，太阳自己也在慢慢转圈圈呢，我转完一圈大概要 25 天！',
+          voiceRevolution: '太阳是太阳系的老大，八大行星和冥王星小伙伴，全都排着队绕着我公转哦！',
+          rotationNote: '太阳虽然是巨大的炽热气体球，但它也会绕着自己的轴慢慢自转，大约 25 天转一圈。',
+          revolutionNote: '太阳稳稳待在太阳系中心，用强大的引力牵着八大行星和冥王星一起绕着它公转！'
+        },
+        {
+          id: 'mercury',
+          name: '水星',
+          en: 'Mercury · 离太阳最近的行星',
+          badge: '跑得最快',
+          badgeColor: 'bg-slate-400/30 text-slate-200 border-slate-300/40',
+          radius: 1.25,
+          orbitRadius: 13.5,
+          orbitSpeed: 1.45,
+          rotationSpeed: 0.14,
+          axialTilt: 0.03,
+          orbitInclination: 0.07,
+          orbitColor: 0xa8a29e,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #e7e5e4 0%, #a8a29e 50%, #57534e 100%)',
+          rotationText: '约 59 天',
+          revolutionText: '约 88 天',
+          story: '水星是离太阳最近的小个子行星，身上有很多像小酒窝一样的陨石坑，跑起圈来比谁都快！',
+          funFact: '水星的名字里虽然有个“水”字，但上面一滴水也没有哦，白天超级热，晚上超级冷。',
+          voiceIntro: '哈喽，我是水星！我是离太阳最近的小不点，虽然我名字里有个水字，但我身上可没有水哦！我绕着太阳跑得最快啦！',
+          voiceRotation: '看我慢慢自转！我转得特别慢，自己转一圈要花差不多 59 天呢。',
+          voiceRevolution: '哇，看我的公转跑道！因为我离太阳最近，只要 88 天就能绕太阳跑完一整圈！',
+          rotationNote: '水星自转非常慢，自转一圈需要约 59 个地球日，所以它的白天和黑夜都特别长。',
+          revolutionNote: '水星的跑道最短，公转速度最快，只要大约 88 天就能绕太阳跑完一圈！'
+        },
+        {
+          id: 'venus',
+          name: '金星',
+          en: 'Venus · 第 2 颗行星',
+          badge: '最亮最暖和',
+          badgeColor: 'bg-yellow-500/30 text-yellow-200 border-yellow-400/40',
+          radius: 1.85,
+          orbitRadius: 19.2,
+          orbitSpeed: 1.05,
+          rotationSpeed: -0.09, // Retrograde rotation!
+          axialTilt: 177.4,
+          orbitInclination: 0.04,
+          orbitColor: 0xf5c26b,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #fef08a 0%, #eab308 48%, #a16207 100%)',
+          rotationText: '约 243 天 (倒着转)',
+          revolutionText: '约 225 天',
+          story: '金星披着厚厚的金色云朵大棉被，在夜空中闪闪发亮！它还是太阳系里最热的行星。',
+          funFact: '金星超级调皮，别的星球都是正向自转，它却喜欢慢慢地“倒着”转圈圈！',
+          voiceIntro: '你好呀，我是金星！我穿着厚厚的金色云朵大棉被，是夜空中最闪亮的星星，而且我还是太阳系里最热的行星哦！',
+          voiceRotation: '仔细看哦，我是一个调皮的星球，和地球反着方向慢慢自转呢！',
+          voiceRevolution: '看我的金色公转轨道，我绕着太阳转一圈大概要 225 天！',
+          rotationNote: '金星非常特别，它是“倒着”自转的（顺时针），而且转得超级慢，自转一圈比公转还久！',
+          revolutionNote: '金星在第二条明亮的跑道上绕太阳公转，转完一圈大约需要 225 天。'
+        },
+        {
+          id: 'earth',
+          name: '地球',
+          en: 'Earth · 第 3 颗行星',
+          badge: '蓝色家园',
+          badgeColor: 'bg-sky-500/30 text-sky-200 border-sky-400/50',
+          radius: 2.05,
+          orbitRadius: 26.0,
+          orbitSpeed: 0.82,
+          rotationSpeed: 0.85,
+          axialTilt: 23.4,
+          orbitInclination: 0,
+          orbitColor: 0x38bdf8,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #7dd3fc 0%, #0284c7 48%, #15803d 72%, #1e3a8a 100%)',
+          rotationText: '1 天 (白天黑夜)',
+          revolutionText: '1 年 (春夏秋冬)',
+          story: '地球就是我们生活的美丽家园！蓝色的是大海，绿色和棕色的是陆地，还有白白的云朵飘在天上。',
+          funFact: '地球自转一圈就是 1 天，照到太阳是白天，背对太阳是黑夜；绕太阳转一圈，你就长大 1 岁啦！',
+          voiceIntro: '欢迎回家，我是地球！蓝蓝的是大海，白白的是云朵，绿色的是森林和草地。你、爸爸妈妈，还有可爱的小动物们，都住在我身上哦！',
+          voiceRotation: '看地球在自转！照到太阳的这一边是明亮的白天，背对太阳的那一边是睡觉的黑夜，转一圈就是一天哦！',
+          voiceRevolution: '地球沿着这条蓝色大跑道绕着太阳公转，每转完一整圈就是一年，春天、夏天、秋天、冬天轮流来，你就长大一岁啦！',
+          rotationNote: '地球微微歪着脑袋（倾角 23.4°）自转，转一圈正好是 1 天，这就是白天和黑夜交替的秘密！',
+          revolutionNote: '地球绕太阳公转一圈就是 1 年（365天），带来春夏秋冬四个美丽的季节。'
+        },
+        {
+          id: 'moon',
+          name: '月球',
+          en: 'Moon · 地球的天然卫星',
+          badge: '地球好朋友',
+          badgeColor: 'bg-indigo-400/30 text-indigo-100 border-indigo-300/40',
+          radius: 0.68,
+          orbitRadius: 4.3, // Around Earth!
+          parentId: 'earth',
+          orbitSpeed: 3.1,
+          rotationSpeed: 0.35,
+          axialTilt: 6.7,
+          orbitInclination: 0.09,
+          orbitColor: 0xcbd5e1,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #f8fafc 0%, #cbd5e1 55%, #64748b 100%)',
+          rotationText: '约 27 天',
+          revolutionText: '绕地球约 27 天',
+          story: '月球是地球最亲密的小伙伴，每天绕着地球转圈圈！晚上我们看到的弯弯月亮和圆圆月亮就是它。',
+          funFact: '月球自己不会发光，它像一面大镜子，反射太阳的光照亮我们的夜晚，宇航员叔叔还去上面踩过脚印呢！',
+          voiceIntro: '你好呀，我是月球，也就是你晚上看到的月亮！我是地球最要好的小伙伴，每天都陪着地球一起在太空旅行哦！',
+          voiceRotation: '我一边自转，一边绕着地球转，所以我总是把同一张圆圆的脸朝向地球上的你呢！',
+          voiceRevolution: '看，我不是单独绕太阳转，而是围着地球转圈圈，同时跟着地球一起绕太阳跑，绕地球一圈大概要 27 天！',
+          rotationNote: '月球自转和绕地球公转的时间差不多一样长，所以我们在地球上总能看到它熟悉的那一面。',
+          revolutionNote: '月球沿着银色小轨道绕着地球公转，转一圈约 27 天，让月亮从弯弯的小船变成圆圆的玉盘！'
+        },
+        {
+          id: 'mars',
+          name: '火星',
+          en: 'Mars · 第 4 颗行星',
+          badge: '红色小勇士',
+          badgeColor: 'bg-orange-500/30 text-orange-200 border-orange-400/40',
+          radius: 1.55,
+          orbitRadius: 34.0,
+          orbitSpeed: 0.62,
+          rotationSpeed: 0.82,
+          axialTilt: 25.2,
+          orbitInclination: 0.03,
+          orbitColor: 0xf97316,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #fdba74 0%, #ea580c 55%, #7c2d12 100%)',
+          rotationText: '约 1 天',
+          revolutionText: '约 2 年',
+          story: '火星看起来红红的，像一颗生锈的红色大石头！上面有太阳系里最高的超级大火山。',
+          funFact: '火星上有一天的时间和地球差不多长，现在还有好多可爱的火星探测车在上面“散步”拍照呢！',
+          voiceIntro: '你好，我是火星！因为我的泥土里有很多红色的铁锈，所以我看起来红彤彤的。现在还有小机器人探测车在我身上探险呢！',
+          voiceRotation: '我自转一圈也要差不多一天的时间，和我好邻居地球很像吧！',
+          voiceRevolution: '我的红色公转轨道比地球更大一圈，绕太阳跑一圈差不多要两年哦！',
+          rotationNote: '火星自转一圈约 24 小时 37 分钟，和地球的一天几乎一样长，南北两极还有白色的冰帽。',
+          revolutionNote: '火星在地球外面的轨道上绕太阳公转，跑完一整圈需要大约 687 天（接近 2 年）。'
+        },
+        {
+          id: 'jupiter',
+          name: '木星',
+          en: 'Jupiter · 第 5 颗行星',
+          badge: '超级大巨人',
+          badgeColor: 'bg-amber-600/35 text-amber-100 border-amber-400/40',
+          radius: 4.5,
+          orbitRadius: 46.5,
+          orbitSpeed: 0.36,
+          rotationSpeed: 1.85,
+          axialTilt: 3.1,
+          orbitInclination: 0.02,
+          orbitColor: 0xd9a066,
+          dockGradient: 'repeating-linear-gradient(180deg, #e7c8a0 0px, #c68b59 8px, #f3e2c7 14px, #a0522d 22px, #e7c8a0 30px)',
+          rotationText: '约 10 小时 (最快)',
+          revolutionText: '约 12 年',
+          story: '木星是太阳系里块头最大的行星巨人！身上有一道道漂亮的花纹，还有一颗像大眼睛一样的“大红斑”。',
+          funFact: '木星虽然是个大胖子，但自转却是八大行星里最快的，不到 10 个小时就能转完一圈！',
+          voiceIntro: '哈哈，我是大块头木星！我是太阳系里最大的行星，其他所有行星加起来都没我大！看到我肚子上那个红红的大圆斑了吗？那是刮了几百年的超级大风暴！',
+          voiceRotation: '看我转得多快！别看我是大块头，我是转得最快的陀螺，不到 10 个小时就能自转一圈！',
+          voiceRevolution: '我的公转跑道特别大，我绕太阳慢慢走完一圈，需要大约 12 年呢！',
+          rotationNote: '木星是太阳系里的“自转冠军”，约 10 小时就转一圈，表面还有著名的大红斑风暴！',
+          revolutionNote: '木星离太阳很远，轨道非常宽阔，绕太阳公转一圈大约需要 12 个地球年。'
+        },
+        {
+          id: 'saturn',
+          name: '土星',
+          en: 'Saturn · 第 6 颗行星',
+          badge: '戴呼啦圈的明星',
+          badgeColor: 'bg-yellow-500/30 text-yellow-100 border-yellow-300/40',
+          radius: 3.75,
+          orbitRadius: 61.5,
+          orbitSpeed: 0.25,
+          rotationSpeed: 1.55,
+          axialTilt: 26.7,
+          orbitInclination: 0.04,
+          orbitColor: 0xe6c88a,
+          hasRings: true,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #fef3c7 0%, #d4a359 60%, #926728 100%)',
+          rotationText: '约 10.7 小时',
+          revolutionText: '约 29 年',
+          story: '土星是太阳系里最爱美的大明星，腰间戴着一圈闪闪发光的超级大光环，像呼啦圈一样漂亮！',
+          funFact: '土星的大光环不是一整块实心的，而是由无数亮晶晶的小冰块和石头组成，而且土星轻得能浮在大水盆里！',
+          voiceIntro: '你好呀，我是土星！你看我腰上漂亮的呼啦圈了吗？那其实是由好多好多闪闪发亮的小冰块和小石头组成的超级大光环哦！',
+          voiceRotation: '看我戴着大光环快速自转！我转一圈也只要 10 个多小时，像个旋转的陀螺！',
+          voiceRevolution: '我绕着太阳公转一圈要花差不多 29 年，是一趟非常漫长的太空旅行呢！',
+          rotationNote: '土星歪着身子快速自转，约 10.7 小时转一圈，让它美丽的大光环从不同角度闪烁。',
+          revolutionNote: '土星在遥远的金色跑道上绕太阳公转，跑完一圈需要约 29.5 年。'
+        },
+        {
+          id: 'uranus',
+          name: '天王星',
+          en: 'Uranus · 第 7 颗行星',
+          badge: '躺着打滚的冰球',
+          badgeColor: 'bg-cyan-500/30 text-cyan-100 border-cyan-300/50',
+          radius: 2.65,
+          orbitRadius: 75.5,
+          orbitSpeed: 0.17,
+          rotationSpeed: 1.05,
+          axialTilt: 97.8, // Lies on its side!
+          orbitInclination: 0.02,
+          orbitColor: 0x67e8f9,
+          hasFaintRing: true,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #cffafe 0%, #67e8f9 55%, #0891b2 100%)',
+          rotationText: '约 17 小时 (躺着转)',
+          revolutionText: '约 84 年',
+          story: '天王星是一颗淡蓝色的冰激凌大球，冷冰冰的，还有一圈细细的竖着的光环！',
+          funFact: '天王星最搞笑的地方是：别的星球都是站着转，只有它喜欢“躺着”一边打滚一边绕太阳跑！',
+          voiceIntro: '嗨，我是冰冰凉凉的天王星！我是淡蓝色的冰巨星。你看我是不是很搞笑？我是整个太阳系里唯一躺着打滚转圈的星球哦！',
+          voiceRotation: '哈哈，看我的自转轴是横着的！我就这样躺着滚呀滚，17 个小时就能滚完一圈！',
+          voiceRevolution: '我离太阳非常远，沿着这条浅蓝色的超大跑道公转一圈，需要足足 84 年呢！',
+          rotationNote: '天王星的自转轴倾斜了 97.8°，就像躺在轨道上滚动的大蓝球，约 17 小时自转一圈！',
+          revolutionNote: '天王星离太阳很远很冷，绕太阳公转一圈需要约 84 个地球年。'
+        },
+        {
+          id: 'neptune',
+          name: '海王星',
+          en: 'Neptune · 第 8 颗行星',
+          badge: '深蓝大风王',
+          badgeColor: 'bg-blue-600/35 text-blue-100 border-blue-400/50',
+          radius: 2.55,
+          orbitRadius: 87.5,
+          orbitSpeed: 0.13,
+          rotationSpeed: 1.12,
+          axialTilt: 28.3,
+          orbitInclination: 0.03,
+          orbitColor: 0x3b82f6,
+          dockGradient: 'radial-gradient(circle at 35% 30%, #93c5fd 0%, #2563eb 55%, #1e3a8a 100%)',
+          rotationText: '约 16 小时',
+          revolutionText: '约 165 年',
+          story: '海王星像一颗深蓝色的蓝宝石，是八大行星里离太阳最远的一颗，上面刮着超级大风！',
+          funFact: '海王星上的风速比飞机还要快很多，呼呼地吹，那里也非常非常寒冷。',
+          voiceIntro: '呼呼呼，你好呀，我是海王星！我穿着深蓝色的宝石外套，是八大行星里离太阳最远的一颗。我这里风可大啦，呼呼地吹个不停！',
+          voiceRotation: '我在呼呼的大风里自转，大约 16 个小时就能自己转完一圈哦！',
+          voiceRevolution: '我离太阳实在太远了，绕太阳公转一整圈要花 165 年呢！',
+          rotationNote: '海王星约 16 小时自转一圈，深蓝色大气层上刮着太阳系里最强烈的狂风。',
+          revolutionNote: '海王星的公转轨道极其遥远，绕太阳走完一整圈大约需要 165 年！'
+        },
+        {
+          id: 'pluto',
+          name: '冥王星',
+          en: 'Pluto · 遥远的矮行星小伙伴',
+          badge: '爱心小矮行星',
+          badgeColor: 'bg-rose-400/30 text-rose-100 border-rose-300/45',
+          radius: 0.95,
+          orbitRadius: 99.5,
+          orbitSpeed: 0.095,
+          rotationSpeed: -0.35,
+          axialTilt: 122.5,
+          orbitInclination: 0.24, // Visibly tilted orbit!
+          orbitColor: 0xd6b4a1,
+          dockGradient: 'radial-gradient(circle at 40% 35%, #f5ebe0 0%, #c9a993 52%, #7f5539 100%)',
+          rotationText: '约 6.4 天',
+          revolutionText: '约 248 年',
+          story: '冥王星是住在太阳系最外圈的冰雪小宝贝！以前大家叫它第九大行星，现在它是可爱的“矮行星”小伙伴。',
+          funFact: '仔细看冥王星的肚子上，有一块亮白亮白的“大爱心”冰原，好像在向太空比心呢！',
+          voiceIntro: '你好呀，我是冥王星！我住在太阳系最远最冷的冰雪世界里。因为我个子很小，科学家现在叫我矮行星小伙伴！看我身上，还有一颗大大的白色爱心哦！',
+          voiceRotation: '我在遥远的星空里慢慢自转，大约 6 天多转一圈，转过来的时候就能看到我身上的大爱心啦！',
+          voiceRevolution: '看我歪歪斜斜的大跑道！因为我离太阳最远，绕太阳公转一圈要花 248 年呢！',
+          rotationNote: '冥王星自转一圈约 6.4 天，表面那片著名的白色“大爱心”是冰冻的氮气平原！',
+          revolutionNote: '冥王星的轨道比八大行星更倾斜，绕太阳公转一圈大约需要 248 年。'
+        }
+      ];
+
+      // ============================================================
+      // 2. PROCEDURAL REALISTIC TEXTURE GENERATOR (CanvasTexture)
+      // ============================================================
+      function hash2D(x, y) {
+        const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+
+      function valueNoise(x, y) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uy = fy * fy * (3 - 2 * fy);
+        const a = hash2D(ix, iy);
+        const b = hash2D(ix + 1, iy);
+        const c = hash2D(ix, iy + 1);
+        const d = hash2D(ix + 1, iy + 1);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+      }
+
+      function fbm(x, y, octaves) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * valueNoise(x * freq, y * freq);
+          freq *= 2.02;
+          amp *= 0.5;
+        }
+        return value;
+      }
+
+      function createPlanetTexture(id) {
+        const w = 512;
+        const h = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.createImageData(w, h);
+        const data = imgData.data;
+
+        function setPx(x, y, r, g, b, a) {
+          const idx = (y * w + x) * 4;
+          data[idx] = Math.max(0, Math.min(255, r));
+          data[idx + 1] = Math.max(0, Math.min(255, g));
+          data[idx + 2] = Math.max(0, Math.min(255, b));
+          data[idx + 3] = a !== undefined ? a : 255;
+        }
+
+        if (id === 'sun') {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const nx = (x / w) * 10;
+              const ny = (y / h) * 5;
+              const n = fbm(nx, ny, 4);
+              const flare = fbm(nx * 2.2 + 5, ny * 2.2 + 3, 3);
+              const t = Math.min(1, n * 0.7 + flare * 0.45);
+              setPx(x, y, 255, 130 + t * 120, 18 + Math.pow(t, 2.2) * 165);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        } else if (id === 'mercury' || id === 'moon') {
+          const isMoon = id === 'moon';
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const nx = (x / w) * 8;
+              const ny = (y / h) * 4;
+              const base = fbm(nx, ny, 4);
+              const mare = isMoon ? fbm(nx * 0.55 + 2.1, ny * 0.55 + 1.3, 3) : 0.6;
+              let shade = isMoon ? (mare < 0.46 ? 115 + base * 55 : 175 + base * 65) : (120 + base * 85);
+              if (isMoon) {
+                setPx(x, y, shade, shade, shade + 4);
+              } else {
+                setPx(x, y, shade + 8, shade, shade - 8);
+              }
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          // Draw crisp realistic impact craters
+          const craterCount = isMoon ? 55 : 70;
+          for (let i = 0; i < craterCount; i++) {
+            const cx = hash2D(i * 3.1, 1.7) * w;
+            const cy = 18 + hash2D(i * 5.7, 2.3) * (h - 36);
+            const r = 3 + hash2D(i * 7.3, 4.1) * (isMoon ? 16 : 13);
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fillStyle = isMoon ? 'rgba(85, 90, 102, 0.38)' : 'rgba(72, 66, 62, 0.42)';
+            ctx.fill();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = isMoon ? 'rgba(235, 240, 248, 0.35)' : 'rgba(215, 208, 198, 0.3)';
+            ctx.stroke();
+          }
+        } else if (id === 'venus') {
+          for (let y = 0; y < h; y++) {
+            const lat = y / h;
+            for (let x = 0; x < w; x++) {
+              const nx = (x / w) * 6;
+              const swirl = fbm(nx + Math.sin(lat * 10) * 0.6, lat * 9, 4);
+              const band = Math.sin(lat * Math.PI * 10 + swirl * 3.2) * 0.5 + 0.5;
+              const r = 212 + band * 34;
+              const g = 166 + band * 48;
+              const b = 88 + swirl * 42;
+              setPx(x, y, r, g, b);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        } else if (id === 'earth') {
+          for (let y = 0; y < h; y++) {
+            const lat = Math.abs((y / h) - 0.5) * 2; // 0 equator, 1 poles
+            for (let x = 0; x < w; x++) {
+              const nx = (x / w) * 5.2;
+              const ny = (y / h) * 2.6;
+              const elev = fbm(nx + 1.4, ny + 0.7, 5);
+              if (lat > 0.84 - (elev - 0.5) * 0.16) {
+                // Polar ice caps
+                setPx(x, y, 236, 244, 250);
+              } else if (elev > 0.525) {
+                // Land: lush green to warm desert / mountain
+                const landT = Math.min(1, (elev - 0.525) / 0.25);
+                const dry = fbm(nx * 1.9 + 8, ny * 1.9 + 4, 3);
+                const isDesert = lat < 0.42 && dry > 0.54;
+                if (isDesert) {
+                  setPx(x, y, 188 + landT * 28, 164 + landT * 18, 108);
+                } else {
+                  setPx(x, y, 42 + landT * 65, 118 + landT * 48, 52 + landT * 20);
+                }
+              } else {
+                // Deep & shallow ocean
+                const depth = elev / 0.525;
+                setPx(x, y, 12 + depth * 22, 58 + depth * 72, 138 + depth * 68);
+              }
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        } else if (id === 'mars') {
+          for (let y = 0; y < h; y++) {
+            const lat = Math.abs((y / h) - 0.5) * 2;
+            for (let x = 0; x < w; x++) {
+              const nx = (x / w) * 6.5;
+              const ny = (y / h) * 3.2;
+              const n = fbm(nx + 3.2, ny + 2.1, 5);
+              if (lat > 0.89 - (n - 0.5) * 0.1) {
+                setPx(x, y, 242, 238, 234);
+              } else {
+                const dark = fbm(nx * 0.8 + 9, ny * 0.8 + 1, 3);
+                const factor = dark < 0.45 ? 0.78 : 1.0;
+                setPx(x, y, (175 + n * 65) * factor, (74 + n * 48) * factor, (42 + n * 28) * factor);
+              }
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        } else if (id === 'jupiter') {
+          const palette = [
+            [232, 214, 188],
+            [196, 138, 92],
+            [242, 231, 210],
+            [168, 96, 58],
+            [222, 188, 146],
+            [184, 122, 78]
+          ];
+          for (let y = 0; y < h; y++) {
+            const lat = y / h;
+            for (let x = 0; x < w; x++) {
+              const nx = (x / w) * 7;
+              const turb = (fbm(nx, lat * 14, 4) - 0.5) * 0.065;
+              const bandPos = Math.abs((lat + turb) * 11.5);
+              const idxA = Math.floor(bandPos) % palette.length;
+              const idxB = (idxA + 1) % palette.length;
+              const frac = bandPos - Math.floor(bandPos);
+              const cA = palette[idxA];
+              const cB = palette[idxB];
+              setPx(
+                x, y,
+                cA[0] + (cB[0] - cA[0]) * frac,
+                cA[1] + (cB[1] - cA[1]) * frac,
+                cA[2] + (cB[2] - cA[2]) * frac
+              );
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          // Iconic Great Red Spot
+          const grsX = w * 0.34;
+          const grsY = h * 0.63;
+          const grad = ctx.createRadialGradient(grsX, grsY, 4, grsX, grsY, 26);
+          grad.addColorStop(0, 'rgba(198, 72, 46, 0.95)');
+          grad.addColorStop(0.55, 'rgba(218, 102, 62, 0.85)');
+          grad.addColorStop(1, 'rgba(222, 164, 118, 0)');
+          ctx.save();
+          ctx.translate(grsX, grsY);
+          ctx.scale(1.55, 0.88);
+          ctx.translate(-grsX, -grsY);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(grsX, grsY, 26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (id === 'saturn') {
+          for (let y = 0; y < h; y++) {
+            const lat = y / h;
+            for (let x = 0; x < w; x++) {
+              const turb = (fbm((x / w) * 5, lat * 12, 3) - 0.5) * 0.03;
+              const b = Math.sin((lat + turb) * Math.PI * 14) * 0.5 + 0.5;
+              const poleDark = Math.pow(Math.abs(lat - 0.5) * 2, 2.5) * 35;
+              setPx(x, y, 212 + b * 28 - poleDark, 188 + b * 26 - poleDark, 132 + b * 24 - poleDark * 0.6);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        } else if (id === 'uranus') {
+          for (let y = 0; y < h; y++) {
+            const lat = y / h;
+            for (let x = 0; x < w; x++) {
+              const soft = fbm((x / w) * 4, lat * 6, 3);
+              const band = Math.sin(lat * Math.PI * 7) * 8;
+              setPx(x, y, 132 + soft * 24 + band, 214 + soft * 22 + band, 228 + soft * 18);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        } else if (id === 'neptune') {
+          for (let y = 0; y < h; y++) {
+            const lat = y / h;
+            for (let x = 0; x < w; x++) {
+              const turb = fbm((x / w) * 6, lat * 10, 4);
+              const band = Math.sin((lat + turb * 0.06) * Math.PI * 10) * 18;
+              setPx(x, y, 36 + turb * 24 + band * 0.4, 86 + turb * 44 + band * 0.8, 196 + turb * 48);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          // High-altitude white cirrus wind streaks
+          ctx.strokeStyle = 'rgba(215, 238, 255, 0.42)';
+          ctx.lineWidth = 2.5;
+          for (let i = 0; i < 6; i++) {
+            const sy = 52 + i * 28;
+            ctx.beginPath();
+            ctx.moveTo(40 + i * 55, sy);
+            ctx.quadraticCurveTo(105 + i * 55, sy - 6, 170 + i * 55, sy + 2);
+            ctx.stroke();
+          }
+        } else if (id === 'pluto') {
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const nx = (x / w) * 5.5;
+              const ny = (y / h) * 2.8;
+              const n = fbm(nx + 4.4, ny + 1.1, 4);
+              const darkBand = fbm(nx * 1.4, ny * 1.4 + 3, 3);
+              const r = darkBand < 0.44 ? 138 + n * 35 : 196 + n * 42;
+              const g = darkBand < 0.44 ? 96 + n * 30 : 168 + n * 40;
+              const b = darkBand < 0.44 ? 76 + n * 24 : 146 + n * 38;
+              setPx(x, y, r, g, b);
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          // Tombaugh Regio — famous bright heart-shaped nitrogen ice plain!
+          ctx.save();
+          ctx.translate(w * 0.46, h * 0.52);
+          ctx.fillStyle = 'rgba(248, 240, 230, 0.88)';
+          ctx.shadowColor = 'rgba(248, 240, 230, 0.6)';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.moveTo(0, 16);
+          ctx.bezierCurveTo(-24, 0, -28, -22, -12, -22);
+          ctx.bezierCurveTo(-2, -22, 0, -10, 0, -10);
+          ctx.bezierCurveTo(0, -10, 2, -22, 12, -22);
+          ctx.bezierCurveTo(28, -22, 24, 0, 0, 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createEarthCloudTexture() {
+        const w = 512, h = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.createImageData(w, h);
+        const data = imgData.data;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const n = fbm((x / w) * 7 + 12, (y / h) * 3.5 + 7, 4);
+            const alpha = n > 0.54 ? Math.min(220, (n - 0.54) * 700) : 0;
+            const idx = (y * w + x) * 4;
+            data[idx] = 255;
+            data[idx + 1] = 255;
+            data[idx + 2] = 255;
+            data[idx + 3] = alpha;
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createSaturnRingTexture() {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = 32;
+        const ctx = canvas.getContext('2d');
+        for (let x = 0; x < size; x++) {
+          const t = x / size; // 0 inner edge, 1 outer edge
+          let alpha = 0;
+          let r = 228, g = 202, b = 156;
+          if (t > 0.06 && t < 0.22) {
+            // C Ring (faint)
+            alpha = 0.22 + Math.sin(t * 140) * 0.06;
+            r = 195; g = 175; b = 142;
+          } else if (t >= 0.22 && t < 0.62) {
+            // B Ring (bright & dense)
+            alpha = 0.72 + Math.sin(t * 210) * 0.16;
+            r = 238; g = 214; b = 168;
+          } else if (t >= 0.62 && t < 0.69) {
+            // Cassini Division (dark gap)
+            alpha = 0.06;
+          } else if (t >= 0.69 && t < 0.94) {
+            // A Ring
+            alpha = 0.54 + Math.sin(t * 180) * 0.12;
+            r = 216; g = 194; b = 154;
+          }
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+          ctx.fillRect(x, 0, 1, 32);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createGlowSpriteTexture(innerColor, midColor, outerColor) {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+        grad.addColorStop(0, innerColor);
+        grad.addColorStop(0.35, midColor);
+        grad.addColorStop(1, outerColor);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      // ============================================================
+      // 3. NATURAL VOICE & CUSTOM AUDIO ENGINE (Doubao MP3 / Recorder / Neural TTS)
+      // ============================================================
+      let audioEnabled = true;
+      let audioCtx = null;
+      let preferredVoice = null;
+      let userSelectedVoiceURI = '';
+      let speechRate = 0.92;
+      let activeAudioPlayer = null;
+      let activeSpeakingBoxId = null;
+
+      // In-memory map of custom uploaded/recorded audio: key = `${planetId}_${slot}` -> Blob URL
+      const customAudioUrls = {};
+      let customDb = null;
+
+      try {
+        const savedRate = localStorage.getItem('solar_speech_rate');
+        if (savedRate) speechRate = Math.max(0.72, Math.min(1.15, parseFloat(savedRate) || 0.92));
+        userSelectedVoiceURI = localStorage.getItem('solar_voice_uri') || '';
+      } catch (e) {}
+
+      function openCustomAudioDB() {
+        try {
+          if (!('indexedDB' in window)) return;
+          const req = indexedDB.open('SolarSystemVoicesDB', 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('clips')) {
+              db.createObjectStore('clips');
+            }
+          };
+          req.onsuccess = (e) => {
+            customDb = e.target.result;
+            loadAllCustomClips();
+          };
+        } catch (e) {}
+      }
+
+      function loadAllCustomClips() {
+        if (!customDb) return;
+        try {
+          const tx = customDb.transaction('clips', 'readonly');
+          const store = tx.objectStore('clips');
+          const req = store.openCursor();
+          req.onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (cursor) {
+              const key = cursor.key;
+              const blob = cursor.value;
+              if (blob instanceof Blob) {
+                customAudioUrls[key] = URL.createObjectURL(blob);
+              }
+              cursor.continue();
+            } else {
+              updateCustomAudioStatusUI();
+            }
+          };
+        } catch (e) {}
+      }
+
+      function saveCustomClip(key, blob) {
+        if (customAudioUrls[key]) {
+          try { URL.revokeObjectURL(customAudioUrls[key]); } catch (e) {}
+        }
+        customAudioUrls[key] = URL.createObjectURL(blob);
+        updateCustomAudioStatusUI();
+        if (!customDb) return;
+        try {
+          const tx = customDb.transaction('clips', 'readwrite');
+          tx.objectStore('clips').put(blob, key);
+        } catch (e) {}
+      }
+
+      function clearAllCustomClips() {
+        Object.keys(customAudioUrls).forEach(k => {
+          try { URL.revokeObjectURL(customAudioUrls[k]); } catch (e) {}
+          delete customAudioUrls[k];
+        });
+        updateCustomAudioStatusUI();
+        if (!customDb) return;
+        try {
+          const tx = customDb.transaction('clips', 'readwrite');
+          tx.objectStore('clips').clear();
+        } catch (e) {}
+      }
+
+      function updateCustomAudioStatusUI() {
+        const el = document.getElementById('custom-audio-status');
+        if (!el) return;
+        const count = Object.keys(customAudioUrls).length;
+        el.textContent = count > 0
+          ? `已保存自定义配音：${count} 条（播放时自动优先使用）`
+          : '已保存自定义配音：0 条';
+      }
+
+      openCustomAudioDB();
+
+      function initAudioContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function scoreChineseVoice(v) {
+        const name = (v.name || '').toLowerCase();
+        const lang = (v.lang || '').toLowerCase();
+        let score = 0;
+        if (lang.includes('zh-cn') || lang.includes('cmn-hans') || lang === 'zh_cn') score += 30;
+        else if (lang.includes('zh') || lang.includes('cmn')) score += 15;
+        else return -1;
+
+        // Strongly prioritize Neural / Natural / Online / Siri / Enhanced voices (least robotic!)
+        if (name.includes('xiaoxiao')) score += 95;
+        if (name.includes('xiaoyi')) score += 90;
+        if (name.includes('yunxi') || name.includes('yunyang')) score += 82;
+        if (name.includes('natural') || name.includes('neural')) score += 70;
+        if (name.includes('online')) score += 55;
+        if (name.includes('siri')) score += 75;
+        if (name.includes('premium')) score += 65;
+        if (name.includes('enhanced') || name.includes('增强')) score += 60;
+        if (name.includes('google 普通话') || name.includes('google chinese')) score += 48;
+        if (name.includes('tingting') || name.includes('ting-ting')) score += 38;
+        if (name.includes('meijia') || name.includes('yaoyao') || name.includes('lili')) score += 32;
+        if (name.includes('compact')) score -= 25;
+        return score;
+      }
+
+      function getRankedChineseVoices() {
+        if (!('speechSynthesis' in window)) return [];
+        const voices = window.speechSynthesis.getVoices() || [];
+        return voices
+          .map(v => ({ voice: v, score: scoreChineseVoice(v) }))
+          .filter(item => item.score >= 0)
+          .sort((a, b) => b.score - a.score);
+      }
+
+      function pickChineseVoice() {
+        const ranked = getRankedChineseVoices();
+        if (!ranked.length) return null;
+        if (userSelectedVoiceURI) {
+          const exact = ranked.find(r => r.voice.voiceURI === userSelectedVoiceURI);
+          if (exact) return exact.voice;
+        }
+        return ranked[0].voice;
+      }
+
+      function populateVoiceDropdown() {
+        const sel = document.getElementById('voice-select');
+        if (!sel) return;
+        const ranked = getRankedChineseVoices();
+        sel.innerHTML = '';
+        if (!ranked.length) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '使用浏览器默认中文语音（建议导入豆包配音）';
+          sel.appendChild(opt);
+          return;
+        }
+        preferredVoice = pickChineseVoice();
+        ranked.forEach((item, idx) => {
+          const opt = document.createElement('option');
+          opt.value = item.voice.voiceURI;
+          const tag = item.score >= 85 ? '✨ 推荐自然音色 · ' : (idx === 0 ? '⭐ 当前首选 · ' : '');
+          opt.textContent = `${tag}${item.voice.name} (${item.voice.lang})`;
+          if (preferredVoice && item.voice.voiceURI === preferredVoice.voiceURI) {
+            opt.selected = true;
+          }
+          sel.appendChild(opt);
+        });
+      }
+
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.onvoiceschanged = function () {
+          preferredVoice = pickChineseVoice();
+          populateVoiceDropdown();
+        };
+        setTimeout(populateVoiceDropdown, 300);
+      }
+
+      function clearSpeakingBoxHighlight() {
+        if (activeSpeakingBoxId) {
+          const el = document.getElementById(activeSpeakingBoxId);
+          if (el) el.classList.remove('speaking-active');
+          activeSpeakingBoxId = null;
+        }
+      }
+
+      function setSpeakingIndicator(active, boxId) {
+        const waves = document.getElementById('speaking-waves');
+        const label = document.getElementById('btn-speak-label');
+        clearSpeakingBoxHighlight();
+        if (active && boxId) {
+          const el = document.getElementById(boxId);
+          if (el) {
+            el.classList.add('speaking-active');
+            activeSpeakingBoxId = boxId;
+          }
+        }
+        if (!waves || !label) return;
+        if (active) {
+          waves.classList.remove('hidden');
+          waves.classList.add('inline-flex');
+          label.textContent = '正在讲解...';
+        } else {
+          waves.classList.add('hidden');
+          waves.classList.remove('inline-flex');
+          label.textContent = '再听一遍故事';
+        }
+      }
+
+      function stopSpeaking() {
+        if (activeAudioPlayer) {
+          try {
+            activeAudioPlayer.pause();
+            activeAudioPlayer.currentTime = 0;
+          } catch (e) {}
+          activeAudioPlayer = null;
+        }
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        setSpeakingIndicator(false);
+      }
+
+      function speakText(text, options) {
+        const opts = options || {};
+        const boxId = opts.boxId || null;
+        const customKey = opts.customKey || null;
+        if (!audioEnabled) return;
+
+        stopSpeaking();
+
+        // 1. If a custom Doubao / parent recording exists for this planet+slot, play it first!
+        if (customKey && customAudioUrls[customKey]) {
+          try {
+            const audio = new Audio(customAudioUrls[customKey]);
+            activeAudioPlayer = audio;
+            setSpeakingIndicator(true, boxId);
+            audio.onended = () => {
+              activeAudioPlayer = null;
+              setSpeakingIndicator(false);
+            };
+            audio.onerror = () => {
+              activeAudioPlayer = null;
+              setSpeakingIndicator(false);
+            };
+            audio.play().catch(() => setSpeakingIndicator(false));
+            return;
+          } catch (e) {}
+        }
+
+        // 2. Otherwise use the highest-ranked natural Chinese TTS voice with unaltered natural pitch (1.0)
+        if (!text || !('speechSynthesis' in window)) return;
+        try {
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'zh-CN';
+          utter.rate = speechRate;
+          utter.pitch = 1.0; // Natural pitch avoids robotic metallic distortion
+          utter.volume = 1.0;
+          if (!preferredVoice) preferredVoice = pickChineseVoice();
+          if (preferredVoice) utter.voice = preferredVoice;
+          utter.onstart = () => setSpeakingIndicator(true, boxId);
+          utter.onend = () => setSpeakingIndicator(false);
+          utter.onerror = () => setSpeakingIndicator(false);
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          setSpeakingIndicator(false);
+        }
+      }
+
+      function playChime(type) {
+        if (!audioEnabled) return;
+        initAudioContext();
+        if (!audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          if (type === 'launch') {
+            const notes = [392, 523.25, 659.25, 783.99];
+            notes.forEach((freq, i) => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq, now + i * 0.08);
+              gain.gain.setValueAtTime(0.001, now + i * 0.08);
+              gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.08 + 0.04);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.45);
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.start(now + i * 0.08);
+              osc.stop(now + i * 0.08 + 0.48);
+            });
+          } else if (type === 'select') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+          } else if (type === 'meteor') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1480, now);
+            osc.frequency.exponentialRampToValueAtTime(620, now + 0.55);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.06, now + 0.06);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.62);
+          }
+        } catch (e) {}
+      }
+
+      // ============================================================
+      // 4. THREE.JS SCENE SETUP
+      // ============================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x030612);
+
+      const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.2, 1400);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      // Lighting: Realistic Sun PointLight + subtle cool space fill so night side stays discernible for kids
+      const sunLight = new THREE.PointLight(0xfff4dd, 2.55, 650, 0.45);
+      sunLight.position.set(0, 0, 0);
+      scene.add(sunLight);
+
+      const ambientLight = new THREE.AmbientLight(0x3a4a70, 0.46);
+      scene.add(ambientLight);
+
+      const hemiLight = new THREE.HemisphereLight(0x6b8cff, 0x161b2e, 0.22);
+      scene.add(hemiLight);
+
+      // ============================================================
+      // 5. STARFIELD, MILKY WAY & ASTEROID BELT
+      // ============================================================
+      function buildStarfield() {
+        const count = 2800;
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+        const starColors = [
+          new THREE.Color(0xffffff),
+          new THREE.Color(0xcae4ff),
+          new THREE.Color(0xfff1d0),
+          new THREE.Color(0xffd6a5),
+          new THREE.Color(0xb8c7ff)
+        ];
+
+        for (let i = 0; i < count; i++) {
+          const r = 240 + Math.random() * 480;
+          const theta = Math.random() * Math.PI * 2;
+          // Slightly concentrate stars along a subtle galactic band
+          const isBand = Math.random() < 0.35;
+          const phi = isBand
+            ? (Math.PI / 2) + (Math.random() - 0.5) * 0.48
+            : Math.acos(2 * Math.random() - 1);
+
+          positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+          positions[i * 3 + 1] = r * Math.cos(phi);
+          positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+          const c = starColors[Math.floor(Math.random() * starColors.length)];
+          const brightness = 0.55 + Math.random() * 0.45;
+          colors[i * 3] = c.r * brightness;
+          colors[i * 3 + 1] = c.g * brightness;
+          colors[i * 3 + 2] = c.b * brightness;
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const mat = new THREE.PointsMaterial({
+          size: 1.55,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.92,
+          sizeAttenuation: true
+        });
+        const stars = new THREE.Points(geo, mat);
+        scene.add(stars);
+        return stars;
+      }
+
+      function buildAsteroidBelt() {
+        const count = 520;
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const r = 38.5 + Math.random() * 4.2;
+          const y = (Math.random() - 0.5) * 1.6;
+          positions[i * 3] = Math.cos(angle) * r;
+          positions[i * 3 + 1] = y;
+          positions[i * 3 + 2] = Math.sin(angle) * r;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+          color: 0x9ca3af,
+          size: 0.42,
+          transparent: true,
+          opacity: 0.55
+        });
+        const belt = new THREE.Points(geo, mat);
+        scene.add(belt);
+        return belt;
+      }
+
+      const starfield = buildStarfield();
+      const asteroidBelt = buildAsteroidBelt();
+
+      // ============================================================
+      // 6. BUILD PLANETS, ORBITS, AXIS & REVOLUTION TRAIL HELPERS
+      // ============================================================
+      const bodyMap = {};
+      const clickableMeshes = [];
+      const labelsLayer = document.getElementById('labels-layer');
+
+      function createOrbitLine(radius, colorHex, isDashed) {
+        const segments = 160;
+        const pts = [];
+        for (let i = 0; i <= segments; i++) {
+          const theta = (i / segments) * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(theta) * radius, 0, Math.sin(theta) * radius));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: isDashed ? 0.28 : 0.24
+        });
+        return new THREE.Line(geo, mat);
+      }
+
+      function createRotationHelper(radius, reverseSpin) {
+        const group = new THREE.Group();
+        group.visible = false;
+
+        // Glowing Axis rod (North-South pole)
+        const axisLen = radius * 3.1;
+        const axisGeo = new THREE.CylinderGeometry(radius * 0.032, radius * 0.032, axisLen, 12);
+        const axisMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
+        const axisMesh = new THREE.Mesh(axisGeo, axisMat);
+        group.add(axisMesh);
+
+        // North pole tip cone
+        const coneGeo = new THREE.ConeGeometry(radius * 0.11, radius * 0.28, 12);
+        const coneMesh = new THREE.Mesh(coneGeo, axisMat);
+        coneMesh.position.y = axisLen / 2 + radius * 0.12;
+        group.add(coneMesh);
+
+        // Equatorial spin direction ring with arrowheads
+        const ringRadius = radius * 1.48;
+        const ringGeo = new THREE.TorusGeometry(ringRadius, radius * 0.028, 10, 64, Math.PI * 1.65);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9 });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.rotation.x = Math.PI / 2;
+        group.add(ringMesh);
+
+        // Arrowhead on the equatorial ring indicating spin direction
+        const arrowGeo = new THREE.ConeGeometry(radius * 0.12, radius * 0.3, 10);
+        const arrowMesh = new THREE.Mesh(arrowGeo, ringMat);
+        const endAngle = Math.PI * 1.65;
+        arrowMesh.position.set(Math.cos(endAngle) * ringRadius, 0, -Math.sin(endAngle) * ringRadius);
+        arrowMesh.rotation.z = reverseSpin ? Math.PI / 2 : -Math.PI / 2;
+        arrowMesh.rotation.y = endAngle;
+        group.add(arrowMesh);
+
+        return group;
+      }
+
+      function createRevolutionTrail(radius, colorHex) {
+        const trailLen = 36;
+        const pts = [];
+        for (let i = 0; i < trailLen; i++) {
+          pts.push(new THREE.Vector3(0, 0, 0));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: 0.9
+        });
+        const line = new THREE.Line(geo, mat);
+        line.visible = false;
+        return { line, history: [], maxLen: trailLen };
+      }
+
+      // First pass: create groups and meshes
+      CELESTIAL_BODIES.forEach((cfg, index) => {
+        const orbitPlane = new THREE.Group();
+        orbitPlane.rotation.z = cfg.orbitInclination || 0;
+
+        let orbitLine = null;
+        if (cfg.orbitRadius > 0) {
+          orbitLine = createOrbitLine(cfg.orbitRadius, cfg.orbitColor, cfg.id === 'pluto');
+          orbitPlane.add(orbitLine);
+        }
+
+        const planetPivot = new THREE.Group();
+        orbitPlane.add(planetPivot);
+
+        // Axial tilt holder
+        const tiltGroup = new THREE.Group();
+        tiltGroup.rotation.z = THREE.MathUtils.degToRad(cfg.axialTilt || 0);
+        planetPivot.add(tiltGroup);
+
+        // Main Sphere
+        const sphereGeo = new THREE.SphereGeometry(cfg.radius, 48, 36);
+        const texture = createPlanetTexture(cfg.id);
+        let sphereMat;
+        if (cfg.id === 'sun') {
+          sphereMat = new THREE.MeshBasicMaterial({ map: texture });
+        } else {
+          sphereMat = new THREE.MeshStandardMaterial({
+            map: texture,
+            roughness: cfg.id === 'earth' ? 0.62 : 0.85,
+            metalness: 0.04
+          });
+        }
+        const mesh = new THREE.Mesh(sphereGeo, sphereMat);
+        tiltGroup.add(mesh);
+
+        // Sun glow halo
+        if (cfg.id === 'sun') {
+          const haloTex = createGlowSpriteTexture(
+            'rgba(255, 240, 180, 0.95)',
+            'rgba(255, 160, 40, 0.35)',
+            'rgba(255, 90, 0, 0)'
+          );
+          const spriteMat = new THREE.SpriteMaterial({
+            map: haloTex,
+            blending: THREE.AdditiveBlending,
+            transparent: true,
+            depthWrite: false
+          });
+          const halo = new THREE.Sprite(spriteMat);
+          halo.scale.set(cfg.radius * 4.4, cfg.radius * 4.4, 1);
+          planetPivot.add(halo);
+        }
+
+        // Earth clouds + subtle atmosphere glow
+        let cloudMesh = null;
+        if (cfg.id === 'earth') {
+          const cloudGeo = new THREE.SphereGeometry(cfg.radius * 1.022, 40, 32);
+          const cloudMat = new THREE.MeshStandardMaterial({
+            map: createEarthCloudTexture(),
+            transparent: true,
+            opacity: 0.82,
+            roughness: 0.9,
+            depthWrite: false
+          });
+          cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
+          tiltGroup.add(cloudMesh);
+
+          const atmGeo = new THREE.SphereGeometry(cfg.radius * 1.075, 36, 28);
+          const atmMat = new THREE.MeshBasicMaterial({
+            color: 0x60a5fa,
+            transparent: true,
+            opacity: 0.16,
+            side: THREE.BackSide
+          });
+          tiltGroup.add(new THREE.Mesh(atmGeo, atmMat));
+        }
+
+        // Saturn Rings
+        if (cfg.hasRings) {
+          const innerR = cfg.radius * 1.32;
+          const outerR = cfg.radius * 2.38;
+          const ringGeo = new THREE.RingGeometry(innerR, outerR, 96);
+          // Remap UVs radially so 1D ring texture maps cleanly from inner to outer radius
+          const pos = ringGeo.attributes.position;
+          const uv = ringGeo.attributes.uv;
+          const v3 = new THREE.Vector3();
+          for (let i = 0; i < pos.count; i++) {
+            v3.fromBufferAttribute(pos, i);
+            const dist = v3.length();
+            const u = (dist - innerR) / (outerR - innerR);
+            uv.setXY(i, u, 0.5);
+          }
+          const ringMat = new THREE.MeshStandardMaterial({
+            map: createSaturnRingTexture(),
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.92,
+            roughness: 0.75
+          });
+          const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+          ringMesh.rotation.x = Math.PI / 2;
+          tiltGroup.add(ringMesh);
+        }
+
+        // Uranus faint ring
+        if (cfg.hasFaintRing) {
+          const ringGeo = new THREE.RingGeometry(cfg.radius * 1.42, cfg.radius * 1.72, 64);
+          const ringMat = new THREE.MeshBasicMaterial({
+            color: 0xa5f3fc,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.24
+          });
+          const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+          ringMesh.rotation.x = Math.PI / 2;
+          tiltGroup.add(ringMesh);
+        }
+
+        // Rotation visualization helper (axis + spin ring)
+        const rotationHelper = createRotationHelper(cfg.radius, cfg.rotationSpeed < 0);
+        tiltGroup.add(rotationHelper);
+
+        // Oversized invisible hit-sphere for easy 4-year-old iPad tapping!
+        const hitRadius = Math.max(cfg.radius * 2.15, 2.35);
+        const hitGeo = new THREE.SphereGeometry(hitRadius, 14, 12);
+        const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+        const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+        hitMesh.userData.bodyId = cfg.id;
+        planetPivot.add(hitMesh);
+        clickableMeshes.push(hitMesh);
+
+        // Revolution trail (lives in world space)
+        const trail = createRevolutionTrail(cfg.radius, cfg.orbitColor);
+        scene.add(trail.line);
+
+        // Floating DOM label
+        const labelEl = document.createElement('div');
+        labelEl.className = 'floating-label';
+        labelEl.textContent = cfg.name;
+        labelsLayer.appendChild(labelEl);
+
+        // Spread initial orbital angles nicely so all planets are visible at launch
+        const initialAngle = cfg.orbitRadius > 0 ? (index * 1.15 + 0.4) : 0;
+
+        bodyMap[cfg.id] = {
+          cfg,
+          orbitPlane,
+          orbitLine,
+          planetPivot,
+          tiltGroup,
+          mesh,
+          cloudMesh,
+          rotationHelper,
+          trail,
+          labelEl,
+          angle: initialAngle
+        };
+      });
+
+      // Attach orbitPlanes to scene or parent planet (Moon -> Earth)
+      CELESTIAL_BODIES.forEach(cfg => {
+        const entry = bodyMap[cfg.id];
+        if (cfg.parentId && bodyMap[cfg.parentId]) {
+          bodyMap[cfg.parentId].planetPivot.add(entry.orbitPlane);
+        } else {
+          scene.add(entry.orbitPlane);
+        }
+      });
+
+      // ============================================================
+      // 7. METEORS / SHOOTING STARS SYSTEM
+      // ============================================================
+      const activeMeteors = [];
+      let meteorTimer = 3.2;
+
+      function spawnMeteor(showToastMessage) {
+        // Spawn in a wide spherical shell around the solar system so it streaks gracefully across the starry sky
+        const startDist = 140 + Math.random() * 90;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = 0.25 + Math.random() * 1.25;
+        const start = new THREE.Vector3(
+          startDist * Math.sin(phi) * Math.cos(theta),
+          (Math.random() - 0.15) * 95 + 25,
+          startDist * Math.sin(phi) * Math.sin(theta)
+        );
+
+        // Tangential streak direction
+        const tangent = new THREE.Vector3(-start.z, (Math.random() - 0.65) * 65, start.x).normalize();
+        const speed = 135 + Math.random() * 65;
+        const tailLen = 20 + Math.random() * 16;
+
+        // Glowing meteor head + tapered tail line
+        const group = new THREE.Group();
+        const headGeo = new THREE.SphereGeometry(0.65, 10, 10);
+        const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const headMesh = new THREE.Mesh(headGeo, headMat);
+        group.add(headMesh);
+
+        const tailPts = [new THREE.Vector3(0, 0, 0), tangent.clone().multiplyScalar(-tailLen)];
+        const tailGeo = new THREE.BufferGeometry().setFromPoints(tailPts);
+        const tailColors = new Float32Array([
+          1.0, 0.98, 0.88,
+          0.35, 0.72, 1.0
+        ]);
+        tailGeo.setAttribute('color', new THREE.BufferAttribute(tailColors, 3));
+        const tailMat = new THREE.LineBasicMaterial({
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.95
+        });
+        const tailLine = new THREE.Line(tailGeo, tailMat);
+        group.add(tailLine);
+
+        // Soft glowing sprite on meteor head
+        const glowTex = createGlowSpriteTexture('rgba(255,255,255,1)', 'rgba(186,230,253,0.6)', 'rgba(56,189,248,0)');
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex,
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false
+        }));
+        sprite.scale.set(5.5, 5.5, 1);
+        group.add(sprite);
+
+        group.position.copy(start);
+        scene.add(group);
+
+        activeMeteors.push({
+          group,
+          velocity: tangent.multiplyScalar(speed),
+          life: 0,
+          maxLife: 1.35 + Math.random() * 0.7,
+          tailMat,
+          headMat,
+          spriteMat: sprite.material
+        });
+
+        if (showToastMessage) {
+          playChime('meteor');
+          showToast('🌠 哇！一颗许愿流星划过星空！');
+        }
+      }
+
+      // ============================================================
+      // 8. INTERACTIVE STATE & CAMERA CONTROLLER (Smooth Touch + Mouse)
+      // ============================================================
+      const state = {
+        started: false,
+        selectedId: null,
+        demoMode: 'closeup', // 'closeup' | 'rotation' | 'revolution'
+        paused: false,
+        speedIdx: 1, // 0: 0.35x, 1: 1x, 2: 2.8x
+        showLabels: true
+      };
+
+      const SPEED_LEVELS = [
+        { mult: 0.35, label: '慢速' },
+        { mult: 1.0, label: '正常' },
+        { mult: 2.8, label: '加速' }
+      ];
+
+      // Spherical camera rig around a dynamic lookAt target
+      const camRig = {
+        target: new THREE.Vector3(0, 0, 0),
+        desiredTarget: new THREE.Vector3(0, 0, 0),
+        theta: 0.55,
+        phi: 1.08,
+        radius: 118,
+        desiredRadius: 118,
+        desiredPhi: 1.08,
+        minRadius: 3.5,
+        maxRadius: 240,
+        autoPhiLerp: false
+      };
+
+      function getWorldPos(id, outVec) {
+        const v = outVec || new THREE.Vector3();
+        if (!bodyMap[id]) return v.set(0, 0, 0);
+        bodyMap[id].planetPivot.getWorldPosition(v);
+        return v;
+      }
+
+      function updateCameraTransform(dt) {
+        // Compute desired target based on selected planet & demo mode
+        if (state.selectedId && bodyMap[state.selectedId]) {
+          const entry = bodyMap[state.selectedId];
+          if (state.demoMode === 'revolution') {
+            if (entry.cfg.parentId) {
+              // Moon revolution: center on Earth!
+              getWorldPos(entry.cfg.parentId, camRig.desiredTarget);
+            } else {
+              camRig.desiredTarget.set(0, 0, 0);
+            }
+          } else {
+            getWorldPos(state.selectedId, camRig.desiredTarget);
+          }
+        } else {
+          camRig.desiredTarget.set(0, 0, 0);
+        }
+
+        const lerpFactor = Math.min(1, dt * 5.2);
+        camRig.target.lerp(camRig.desiredTarget, lerpFactor);
+        camRig.radius += (camRig.desiredRadius - camRig.radius) * lerpFactor;
+
+        if (camRig.autoPhiLerp) {
+          camRig.phi += (camRig.desiredPhi - camRig.phi) * lerpFactor;
+          if (Math.abs(camRig.phi - camRig.desiredPhi) < 0.015) {
+            camRig.autoPhiLerp = false;
+          }
+        }
+
+        // Clamp phi safely away from gimbal poles
+        camRig.phi = Math.max(0.18, Math.min(Math.PI - 0.18, camRig.phi));
+        camRig.radius = Math.max(camRig.minRadius, Math.min(camRig.maxRadius, camRig.radius));
+
+        const sinPhi = Math.sin(camRig.phi);
+        camera.position.set(
+          camRig.target.x + camRig.radius * sinPhi * Math.sin(camRig.theta),
+          camRig.target.y + camRig.radius * Math.cos(camRig.phi),
+          camRig.target.z + camRig.radius * sinPhi * Math.cos(camRig.theta)
+        );
+        camera.lookAt(camRig.target);
+      }
+
+      // Pointer & Multi-touch Controls (iPad-grade smoothness)
+      const pointers = new Map();
+      let isDragging = false;
+      let dragDistance = 0;
+      let prevPointerPos = { x: 0, y: 0 };
+      let prevPinchDist = null;
+
+      const domEl = renderer.domElement;
+
+      domEl.addEventListener('pointerdown', (e) => {
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 1) {
+          isDragging = true;
+          dragDistance = 0;
+          prevPointerPos = { x: e.clientX, y: e.clientY };
+          camRig.autoPhiLerp = false;
+        } else if (pointers.size === 2) {
+          const pts = Array.from(pointers.values());
+          prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+      });
+
+      domEl.addEventListener('pointermove', (e) => {
+        if (!pointers.has(e.pointerId)) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (pointers.size === 1 && isDragging) {
+          const dx = e.clientX - prevPointerPos.x;
+          const dy = e.clientY - prevPointerPos.y;
+          dragDistance += Math.hypot(dx, dy);
+          camRig.theta -= dx * 0.0065;
+          camRig.phi -= dy * 0.0058;
+          prevPointerPos = { x: e.clientX, y: e.clientY };
+        } else if (pointers.size === 2) {
+          const pts = Array.from(pointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (prevPinchDist && dist > 0) {
+            const scale = prevPinchDist / dist;
+            camRig.desiredRadius = Math.max(camRig.minRadius, Math.min(camRig.maxRadius, camRig.desiredRadius * scale));
+            dragDistance += 15; // Suppress accidental tap after pinch
+          }
+          prevPinchDist = dist;
+        }
+      });
+
+      function onPointerEnd(e) {
+        const wasSingleTap = pointers.size === 1 && dragDistance < 12;
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) prevPinchDist = null;
+        if (pointers.size === 0) isDragging = false;
+
+        if (wasSingleTap && state.started) {
+          handleTapRaycast(e.clientX, e.clientY);
+        }
+      }
+
+      domEl.addEventListener('pointerup', onPointerEnd);
+      domEl.addEventListener('pointercancel', onPointerEnd);
+
+      domEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.1 : 0.91;
+        camRig.desiredRadius = Math.max(camRig.minRadius, Math.min(camRig.maxRadius, camRig.desiredRadius * factor));
+      }, { passive: false });
+
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+
+      function handleTapRaycast(clientX, clientY) {
+        const rect = domEl.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(clickableMeshes, false);
+        if (hits.length > 0) {
+          const id = hits[0].object.userData.bodyId;
+          if (id) selectBody(id, true);
+        }
+      }
+
+      // ============================================================
+      // 9. UI BUILDING & SELECTION / DEMO MODE LOGIC
+      // ============================================================
+      let toastTimeout = null;
+      function showToast(msg) {
+        const banner = document.getElementById('toast-banner');
+        const text = document.getElementById('toast-text');
+        text.textContent = msg;
+        banner.style.opacity = '1';
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          banner.style.opacity = '0';
+        }, 2800);
+      }
+
+      function buildPlanetDock() {
+        const dock = document.getElementById('planet-dock');
+        dock.innerHTML = '';
+        CELESTIAL_BODIES.forEach(cfg => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.id = `dock-${cfg.id}`;
+          btn.className = 'planet-btn flex flex-col items-center justify-center px-2.5 py-1.5 rounded-2xl border border-transparent cursor-pointer min-w-[60px] sm:min-w-[66px]';
+
+          const orb = document.createElement('div');
+          orb.className = 'planet-orb mb-1';
+          orb.style.background = cfg.dockGradient;
+
+          if (cfg.hasRings) {
+            const ring = document.createElement('div');
+            ring.className = 'saturn-mini-ring';
+            orb.appendChild(ring);
+          } else if (cfg.hasFaintRing) {
+            const ring = document.createElement('div');
+            ring.className = 'uranus-mini-ring';
+            orb.appendChild(ring);
+          }
+
+          const label = document.createElement('span');
+          label.className = 'text-[11px] sm:text-xs font-bold text-slate-100 whitespace-nowrap';
+          label.textContent = cfg.name;
+
+          btn.appendChild(orb);
+          btn.appendChild(label);
+          btn.addEventListener('click', () => {
+            if (!state.started) dismissLaunchOverlay(false);
+            selectBody(cfg.id, true);
+          });
+          dock.appendChild(btn);
+        });
+      }
+
+      function updateOrbitHighlights() {
+        CELESTIAL_BODIES.forEach(cfg => {
+          const entry = bodyMap[cfg.id];
+          const isSelected = state.selectedId === cfg.id;
+
+          // Rotation helper visibility
+          entry.rotationHelper.visible = isSelected && state.demoMode === 'rotation';
+
+          // Orbit line emphasis
+          if (entry.orbitLine) {
+            if (isSelected && state.demoMode === 'revolution') {
+              entry.orbitLine.material.opacity = 0.95;
+            } else if (isSelected) {
+              entry.orbitLine.material.opacity = 0.65;
+            } else {
+              entry.orbitLine.material.opacity = state.selectedId && state.demoMode === 'revolution' ? 0.12 : 0.24;
+            }
+          }
+
+          // Trail visibility
+          if (isSelected && state.demoMode === 'revolution' && cfg.orbitRadius > 0) {
+            entry.trail.line.visible = true;
+          } else {
+            entry.trail.line.visible = false;
+            entry.trail.history.length = 0;
+          }
+
+          // Label highlight
+          entry.labelEl.classList.toggle('is-selected', isSelected);
+
+          // Dock active highlight
+          const dockBtn = document.getElementById(`dock-${cfg.id}`);
+          if (dockBtn) dockBtn.classList.toggle('selected', isSelected);
+        });
+      }
+
+      function applyDemoMode(mode, speakModeHint) {
+        state.demoMode = mode;
+        const entry = state.selectedId ? bodyMap[state.selectedId] : null;
+        if (!entry) return;
+
+        const cfg = entry.cfg;
+        const callout = document.getElementById('demo-callout');
+        const calloutText = document.getElementById('demo-callout-text');
+        const subtitle = document.getElementById('mode-subtitle');
+
+        // Update active styling on the 3 mode buttons
+        document.getElementById('btn-mode-closeup').classList.toggle('active-btn', mode === 'closeup');
+        document.getElementById('btn-mode-rotation').classList.toggle('active-btn', mode === 'rotation');
+        document.getElementById('btn-mode-revolution').classList.toggle('active-btn', mode === 'revolution');
+
+        if (mode === 'closeup') {
+          camRig.desiredRadius = Math.max(cfg.radius * 4.2, 5.8);
+          camRig.desiredPhi = 1.2;
+          camRig.autoPhiLerp = true;
+          callout.classList.add('hidden');
+          subtitle.textContent = `正在观察：${cfg.name} · 近距离`;
+          if (speakModeHint) {
+            speakText(`我们飞近一点，仔细看看${cfg.name}吧！${cfg.story}`, {
+              boxId: 'box-story',
+              customKey: `${cfg.id}_intro`
+            });
+          }
+        } else if (mode === 'rotation') {
+          camRig.desiredRadius = Math.max(cfg.radius * 3.3, 4.8);
+          camRig.desiredPhi = 1.24;
+          camRig.autoPhiLerp = true;
+          calloutText.textContent = `🌀 自转演示：${cfg.rotationNote}`;
+          callout.classList.remove('hidden');
+          subtitle.textContent = `正在演示：${cfg.name}自转（看蓝色转轴与昼夜）`;
+          if (state.paused) togglePause();
+          if (speakModeHint) {
+            speakText(cfg.voiceRotation, {
+              boxId: 'demo-callout',
+              customKey: `${cfg.id}_rotation`
+            });
+          }
+        } else if (mode === 'revolution') {
+          if (cfg.id === 'sun') {
+            camRig.desiredRadius = 115;
+            camRig.desiredPhi = 0.85;
+          } else if (cfg.parentId) {
+            camRig.desiredRadius = 14.5;
+            camRig.desiredPhi = 0.82;
+          } else {
+            camRig.desiredRadius = Math.min(220, Math.max(28, cfg.orbitRadius * 2.15));
+            camRig.desiredPhi = 0.78;
+          }
+          camRig.autoPhiLerp = true;
+          calloutText.textContent = `🪐 公转演示：${cfg.revolutionNote}`;
+          callout.classList.remove('hidden');
+          subtitle.textContent = `正在演示：${cfg.name}公转（看发光轨道）`;
+          if (state.paused) togglePause();
+          if (speakModeHint) {
+            speakText(cfg.voiceRevolution, {
+              boxId: 'demo-callout',
+              customKey: `${cfg.id}_revolution`
+            });
+          }
+        }
+
+        updateOrbitHighlights();
+      }
+
+      function selectBody(id, shouldSpeak) {
+        const entry = bodyMap[id];
+        if (!entry) return;
+        const cfg = entry.cfg;
+
+        state.selectedId = id;
+        playChime('select');
+
+        // Populate info card
+        document.getElementById('card-name').textContent = cfg.name;
+        const badgeEl = document.getElementById('card-badge');
+        badgeEl.textContent = cfg.badge;
+        badgeEl.className = `text-xs font-bold px-2.5 py-0.5 rounded-full border ${cfg.badgeColor}`;
+        document.getElementById('card-en').textContent = cfg.en;
+        document.getElementById('card-story').textContent = cfg.story;
+        document.getElementById('card-rotation').textContent = cfg.rotationText;
+        document.getElementById('card-revolution').textContent = cfg.revolutionText;
+        document.getElementById('card-funfact').textContent = cfg.funFact;
+
+        // Reveal info card
+        const card = document.getElementById('info-card');
+        card.classList.remove('info-card-hidden');
+        document.getElementById('btn-overview').classList.remove('active-btn');
+
+        // Scroll dock button into view gently
+        const dockBtn = document.getElementById(`dock-${id}`);
+        if (dockBtn && dockBtn.scrollIntoView) {
+          dockBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
+
+        applyDemoMode('closeup', false);
+        if (shouldSpeak) {
+          speakText(cfg.voiceIntro, {
+            boxId: 'box-story',
+            customKey: `${cfg.id}_intro`
+          });
+        }
+      }
+
+      function returnToOverview() {
+        state.selectedId = null;
+        state.demoMode = 'closeup';
+        stopSpeaking();
+        document.getElementById('info-card').classList.add('info-card-hidden');
+        document.getElementById('btn-overview').classList.add('active-btn');
+        document.getElementById('mode-subtitle').textContent = '全景宇宙 · 点一颗星球出发';
+
+        camRig.desiredRadius = 118;
+        camRig.desiredPhi = 1.08;
+        camRig.autoPhiLerp = true;
+        updateOrbitHighlights();
+      }
+
+      function togglePause() {
+        state.paused = !state.paused;
+        document.getElementById('icon-play-pause').textContent = state.paused ? '▶️' : '⏸️';
+        document.getElementById('label-play-pause').textContent = state.paused ? '继续' : '暂停';
+        document.getElementById('btn-play-pause').classList.toggle('active-btn', state.paused);
+      }
+
+      function cycleSpeed() {
+        state.speedIdx = (state.speedIdx + 1) % SPEED_LEVELS.length;
+        const lv = SPEED_LEVELS[state.speedIdx];
+        document.getElementById('label-speed').textContent = lv.label;
+        showToast(`⚡ 当前运转速度：${lv.label}`);
+      }
+
+      function toggleLabels() {
+        state.showLabels = !state.showLabels;
+        document.getElementById('btn-labels').classList.toggle('active-btn', state.showLabels);
+        labelsLayer.style.display = state.showLabels ? 'block' : 'none';
+      }
+
+      function toggleAudio() {
+        audioEnabled = !audioEnabled;
+        document.getElementById('icon-audio').textContent = audioEnabled ? '🔊' : '🔇';
+        document.getElementById('btn-audio').classList.toggle('active-btn', audioEnabled);
+        if (!audioEnabled) {
+          stopSpeaking();
+        } else {
+          initAudioContext();
+          playChime('select');
+        }
+      }
+
+      function dismissLaunchOverlay(playWelcomeVoice) {
+        if (state.started) return;
+        state.started = true;
+        initAudioContext();
+        playChime('launch');
+        const overlay = document.getElementById('launch-overlay');
+        overlay.style.opacity = '0';
+        setTimeout(() => {
+          overlay.style.display = 'none';
+        }, 480);
+
+        // Launch a welcoming shooting star!
+        setTimeout(() => spawnMeteor(false), 700);
+        if (playWelcomeVoice) {
+          speakText('欢迎来到太阳系！点一点发光的星球，听听它们的故事，看看它们怎么自转和公转吧！');
+        }
+      }
+
+      // Bind UI event listeners
+      document.getElementById('btn-start').addEventListener('click', () => dismissLaunchOverlay(true));
+      document.getElementById('btn-overview').addEventListener('click', returnToOverview);
+      document.getElementById('btn-close-card').addEventListener('click', returnToOverview);
+      document.getElementById('btn-meteor').addEventListener('click', () => spawnMeteor(true));
+      document.getElementById('btn-play-pause').addEventListener('click', togglePause);
+      document.getElementById('btn-speed').addEventListener('click', cycleSpeed);
+      document.getElementById('btn-labels').addEventListener('click', toggleLabels);
+      document.getElementById('btn-audio').addEventListener('click', toggleAudio);
+
+      function speakSelected(text, boxId, customSlot) {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        if (!audioEnabled) toggleAudio();
+        playChime('select');
+        const id = state.selectedId;
+        speakText(text, {
+          boxId: boxId,
+          customKey: customSlot ? `${id}_${customSlot}` : null
+        });
+      }
+
+      document.getElementById('btn-speak').addEventListener('click', () => {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        const cfg = bodyMap[state.selectedId].cfg;
+        if (state.demoMode === 'rotation') {
+          speakSelected(cfg.voiceRotation, 'demo-callout', 'rotation');
+        } else if (state.demoMode === 'revolution') {
+          speakSelected(cfg.voiceRevolution, 'demo-callout', 'revolution');
+        } else {
+          speakSelected(cfg.voiceIntro, 'box-story', 'intro');
+        }
+      });
+
+      // Every single box in the planet card is tap-to-speak for a 4-year-old!
+      document.getElementById('box-header').addEventListener('click', () => {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        const cfg = bodyMap[state.selectedId].cfg;
+        const descPart = (cfg.en.split('·')[1] || '').trim();
+        speakSelected(`这是${cfg.name}，它是${cfg.badge}，${descPart}！`, 'box-header', null);
+      });
+
+      document.getElementById('demo-callout').addEventListener('click', () => {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        const cfg = bodyMap[state.selectedId].cfg;
+        if (state.demoMode === 'rotation') {
+          speakSelected(cfg.rotationNote, 'demo-callout', 'rotation');
+        } else if (state.demoMode === 'revolution') {
+          speakSelected(cfg.revolutionNote, 'demo-callout', 'revolution');
+        }
+      });
+
+      document.getElementById('box-story').addEventListener('click', () => {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        const cfg = bodyMap[state.selectedId].cfg;
+        speakSelected(cfg.story, 'box-story', 'intro');
+      });
+
+      document.getElementById('box-rotation').addEventListener('click', () => {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        const cfg = bodyMap[state.selectedId].cfg;
+        speakSelected(`${cfg.name}自己转一圈需要${cfg.rotationText}。${cfg.rotationNote}`, 'box-rotation', 'rotation');
+      });
+
+      document.getElementById('box-revolution').addEventListener('click', () => {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        const cfg = bodyMap[state.selectedId].cfg;
+        const orbitSentence = cfg.id === 'sun'
+          ? cfg.revolutionNote
+          : `${cfg.name}公转一圈需要${cfg.revolutionText}。${cfg.revolutionNote}`;
+        speakSelected(orbitSentence, 'box-revolution', 'revolution');
+      });
+
+      document.getElementById('box-funfact').addEventListener('click', () => {
+        if (!state.selectedId || !bodyMap[state.selectedId]) return;
+        const cfg = bodyMap[state.selectedId].cfg;
+        speakSelected(`告诉你一个小秘密！${cfg.funFact}`, 'box-funfact', 'funfact');
+      });
+
+      document.getElementById('btn-mode-closeup').addEventListener('click', () => applyDemoMode('closeup', true));
+      document.getElementById('btn-mode-rotation').addEventListener('click', () => applyDemoMode('rotation', true));
+      document.getElementById('btn-mode-revolution').addEventListener('click', () => applyDemoMode('revolution', true));
+
+      // Voice Studio Modal Logic
+      const voiceModal = document.getElementById('voice-modal');
+      const customPlanetSel = document.getElementById('custom-planet-select');
+      CELESTIAL_BODIES.forEach(cfg => {
+        const opt = document.createElement('option');
+        opt.value = cfg.id;
+        opt.textContent = cfg.name;
+        customPlanetSel.appendChild(opt);
+      });
+
+      const rateSlider = document.getElementById('voice-rate');
+      const rateValLabel = document.getElementById('voice-rate-val');
+      rateSlider.value = String(speechRate);
+      rateValLabel.textContent = `${speechRate.toFixed(2)}x`;
+
+      document.getElementById('btn-voice-settings').addEventListener('click', () => {
+        populateVoiceDropdown();
+        if (state.selectedId) customPlanetSel.value = state.selectedId;
+        voiceModal.classList.remove('hidden');
+      });
+
+      document.getElementById('btn-close-voice-modal').addEventListener('click', () => {
+        voiceModal.classList.add('hidden');
+      });
+
+      voiceModal.addEventListener('click', (e) => {
+        if (e.target === voiceModal) voiceModal.classList.add('hidden');
+      });
+
+      document.getElementById('voice-select').addEventListener('change', (e) => {
+        userSelectedVoiceURI = e.target.value;
+        preferredVoice = pickChineseVoice();
+        try { localStorage.setItem('solar_voice_uri', userSelectedVoiceURI); } catch (err) {}
+        speakText('你好呀小朋友！我是太阳系小向导，这个声音听起来温柔吗？');
+      });
+
+      rateSlider.addEventListener('input', (e) => {
+        speechRate = parseFloat(e.target.value) || 0.92;
+        rateValLabel.textContent = `${speechRate.toFixed(2)}x`;
+        try { localStorage.setItem('solar_speech_rate', String(speechRate)); } catch (err) {}
+      });
+
+      document.getElementById('btn-test-voice').addEventListener('click', () => {
+        if (!audioEnabled) toggleAudio();
+        speakText('你好呀小朋友！欢迎来到美丽的太阳系，快点一点发光的星球吧！');
+      });
+
+      document.getElementById('btn-copy-scripts').addEventListener('click', () => {
+        const lines = CELESTIAL_BODIES.map(c =>
+          `【${c.name}】\n- 介绍：${c.voiceIntro}\n- 自转：${c.voiceRotation}\n- 公转：${c.voiceRevolution}\n- 小秘密：告诉你一个小秘密！${c.funFact}`
+        ).join('\n\n');
+        const done = () => showToast('📋 全部配音台词已复制，可粘贴到豆包/剪映生成语音！');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(lines).then(done).catch(() => {
+            const ta = document.createElement('textarea');
+            ta.value = lines;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (err) {}
+            document.body.removeChild(ta);
+            done();
+          });
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = lines;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (err) {}
+          document.body.removeChild(ta);
+          done();
+        }
+      });
+
+      document.getElementById('input-custom-audio').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const planetId = customPlanetSel.value;
+        const slot = document.getElementById('custom-slot-select').value;
+        const key = `${planetId}_${slot}`;
+        saveCustomClip(key, file);
+        const planetName = bodyMap[planetId] ? bodyMap[planetId].cfg.name : planetId;
+        showToast(`✅ 已保存「${planetName}」自定义配音！`);
+        speakText('', { customKey: key });
+        e.target.value = '';
+      });
+
+      // Built-in parent microphone recorder
+      let mediaRecorder = null;
+      let recordedChunks = [];
+      let isRecording = false;
+      const btnRecord = document.getElementById('btn-record-voice');
+
+      btnRecord.addEventListener('click', () => {
+        if (!isRecording) {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+            showToast('⚠️ 当前浏览器暂不支持直接录音，请导入 MP3 音频');
+            return;
+          }
+          navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+            recordedChunks = [];
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = (ev) => {
+              if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
+            };
+            mediaRecorder.onstop = () => {
+              stream.getTracks().forEach(t => t.stop());
+              const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+              const planetId = customPlanetSel.value;
+              const slot = document.getElementById('custom-slot-select').value;
+              const key = `${planetId}_${slot}`;
+              saveCustomClip(key, blob);
+              const planetName = bodyMap[planetId] ? bodyMap[planetId].cfg.name : planetId;
+              showToast(`🎙️ 已保存「${planetName}」爸妈录音！`);
+              speakText('', { customKey: key });
+            };
+            mediaRecorder.start();
+            isRecording = true;
+            btnRecord.textContent = '⏹️ 停止录音并保存';
+            btnRecord.classList.add('bg-rose-500/75');
+          }).catch(() => {
+            showToast('⚠️ 未获得麦克风权限，也可直接导入豆包 MP3 音频');
+          });
+        } else {
+          if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+            mediaRecorder.stop();
+          }
+          isRecording = false;
+          btnRecord.textContent = '🔴 现场录一段';
+          btnRecord.classList.remove('bg-rose-500/75');
+        }
+      });
+
+      document.getElementById('btn-clear-custom-audio').addEventListener('click', () => {
+        clearAllCustomClips();
+        showToast('🗑️ 已清空所有自定义配音');
+      });
+
+      buildPlanetDock();
+
+      // ============================================================
+      // 10. ANIMATION LOOP (Orbits, Spins, Trails, Meteors, Labels)
+      // ============================================================
+      const tempVec = new THREE.Vector3();
+      const clock = new THREE.Clock();
+
+      function updateLabels() {
+        if (!state.showLabels) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        CELESTIAL_BODIES.forEach(cfg => {
+          const entry = bodyMap[cfg.id];
+          entry.planetPivot.getWorldPosition(tempVec);
+          tempVec.y += cfg.radius * 1.15 + 0.6;
+          tempVec.project(camera);
+
+          // Hide if behind camera or out of bounds
+          if (tempVec.z > 1 || tempVec.x < -1.15 || tempVec.x > 1.15 || tempVec.y < -1.15 || tempVec.y > 1.15) {
+            entry.labelEl.style.opacity = '0';
+            return;
+          }
+
+          // Hide Moon label when zoomed way out in overview so Earth & Moon labels don't collide
+          if (cfg.id === 'moon' && state.selectedId !== 'moon' && state.selectedId !== 'earth' && camRig.radius > 65) {
+            entry.labelEl.style.opacity = '0';
+            return;
+          }
+
+          const sx = (tempVec.x * 0.5 + 0.5) * w;
+          const sy = (-tempVec.y * 0.5 + 0.5) * h;
+          entry.labelEl.style.left = `${sx}px`;
+          entry.labelEl.style.top = `${sy}px`;
+          entry.labelEl.style.opacity = '1';
+        });
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const speedMult = state.paused ? 0 : SPEED_LEVELS[state.speedIdx].mult;
+
+        // Gentle starry drift & asteroid belt rotation
+        starfield.rotation.y += dt * 0.004;
+        asteroidBelt.rotation.y += dt * 0.03 * speedMult;
+
+        // Update planets
+        CELESTIAL_BODIES.forEach(cfg => {
+          const entry = bodyMap[cfg.id];
+          const isSelected = state.selectedId === cfg.id;
+
+          // Boost spin slightly during rotation demo, boost orbit during revolution demo
+          const rotBoost = (isSelected && state.demoMode === 'rotation') ? 2.4 : 1.0;
+          const orbBoost = (isSelected && state.demoMode === 'revolution') ? 2.6 : 1.0;
+
+          // Self-rotation
+          entry.mesh.rotation.y += cfg.rotationSpeed * dt * speedMult * rotBoost;
+          if (entry.cloudMesh) {
+            entry.cloudMesh.rotation.y += cfg.rotationSpeed * 1.18 * dt * speedMult * rotBoost;
+          }
+
+          // Orbit revolution
+          if (cfg.orbitRadius > 0) {
+            entry.angle += cfg.orbitSpeed * 0.34 * dt * speedMult * orbBoost;
+            entry.planetPivot.position.set(
+              Math.cos(entry.angle) * cfg.orbitRadius,
+              0,
+              Math.sin(entry.angle) * cfg.orbitRadius
+            );
+          }
+
+          // Update revolution motion trail when active
+          if (entry.trail.line.visible && !state.paused) {
+            const worldPos = new THREE.Vector3();
+            entry.planetPivot.getWorldPosition(worldPos);
+            entry.trail.history.push(worldPos);
+            if (entry.trail.history.length > entry.trail.maxLen) {
+              entry.trail.history.shift();
+            }
+            const posAttr = entry.trail.line.geometry.attributes.position;
+            const hist = entry.trail.history;
+            for (let i = 0; i < entry.trail.maxLen; i++) {
+              const p = hist[Math.min(i, hist.length - 1)] || worldPos;
+              posAttr.setXYZ(i, p.x, p.y, p.z);
+            }
+            posAttr.needsUpdate = true;
+          }
+        });
+
+        // Automatic occasional shooting stars
+        meteorTimer -= dt;
+        if (meteorTimer <= 0) {
+          spawnMeteor(false);
+          meteorTimer = 4.5 + Math.random() * 6.5;
+        }
+
+        // Update active meteors
+        for (let i = activeMeteors.length - 1; i >= 0; i--) {
+          const m = activeMeteors[i];
+          m.life += dt;
+          m.group.position.addScaledVector(m.velocity, dt);
+          const fade = Math.max(0, 1 - (m.life / m.maxLife));
+          m.tailMat.opacity = fade * 0.95;
+          m.spriteMat.opacity = fade;
+          if (m.life >= m.maxLife) {
+            scene.remove(m.group);
+            activeMeteors.splice(i, 1);
+          }
+        }
+
+        // Subtle camera idle drift on welcome screen
+        if (!state.started) {
+          camRig.theta += dt * 0.08;
+        }
+
+        updateCameraTransform(dt);
+        renderer.render(scene, camera);
+        updateLabels();
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Kick off loop
+      animate();
+    })();
+  </script>
+</body>
+</html>
