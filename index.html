@@ -281,6 +281,9 @@
       <button id="btn-meteor" type="button" class="glass-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-amber-200 flex items-center gap-1.5 cursor-pointer" title="召唤一颗流星">
         <span>🌠</span><span class="hidden md:inline">流星</span>
       </button>
+      <button id="btn-rocket" type="button" class="glass-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-rose-200 flex items-center gap-1.5 cursor-pointer" title="小火箭发射探险模式">
+        <span>🚀</span><span class="hidden sm:inline">火箭</span>
+      </button>
       <button id="btn-play-pause" type="button" class="glass-pill rounded-2xl px-3 py-2 text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5 cursor-pointer" title="暂停或继续运转">
         <span id="icon-play-pause">⏸️</span><span id="label-play-pause" class="hidden sm:inline">暂停</span>
       </button>
@@ -303,6 +306,26 @@
   <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300">
     <div id="toast-text" class="glass-pill rounded-full px-4 py-1.5 text-sm font-semibold text-amber-200 border border-amber-300/40 whitespace-nowrap">
       ✨ 哇！一颗流星划过星空！
+    </div>
+  </div>
+
+  <!-- Rocket Launch Mode HUD -->
+  <div id="rocket-hud" class="hidden fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex flex-col items-center gap-2 max-w-[92vw]">
+    <div class="glass-panel rounded-3xl px-4 py-2.5 flex flex-wrap items-center justify-center gap-2.5 border border-rose-400/40 shadow-lg">
+      <span id="rocket-status" class="text-xs sm:text-sm font-bold text-rose-100 text-center">🚀 小火箭准备好啦！点一颗星球出发吧！</span>
+      <button id="btn-rocket-fire" type="button" class="rounded-2xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 active:scale-95 transition px-3.5 py-1.5 text-xs sm:text-sm font-extrabold text-white shadow-md cursor-pointer">
+        🔥 点火发射！
+      </button>
+      <button id="btn-rocket-exit" type="button" class="glass-pill rounded-2xl px-2.5 py-1.5 text-xs font-semibold text-slate-200 cursor-pointer">
+        退出
+      </button>
+    </div>
+  </div>
+
+  <!-- Rocket Big Countdown Overlay -->
+  <div id="rocket-countdown" class="hidden fixed inset-0 z-30 pointer-events-none flex items-center justify-center">
+    <div id="rocket-countdown-text" class="text-7xl sm:text-8xl font-black text-amber-300 drop-shadow-[0_0_28px_rgba(251,146,60,0.9)] select-none transition-transform duration-200">
+      3
     </div>
   </div>
 
@@ -1449,6 +1472,50 @@
             gain.connect(audioCtx.destination);
             osc.start(now);
             osc.stop(now + 0.62);
+          } else if (type === 'countdown') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(660, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.14, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          } else if (type === 'rocket_boost') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(110, now);
+            osc.frequency.exponentialRampToValueAtTime(420, now + 0.9);
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(700, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.11, now + 0.12);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 1.3);
+          } else if (type === 'rocket_land') {
+            const notes = [523.25, 659.25, 1046.5];
+            notes.forEach((freq, i) => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, now + i * 0.09);
+              gain.gain.setValueAtTime(0.001, now + i * 0.09);
+              gain.gain.linearRampToValueAtTime(0.11, now + i * 0.09 + 0.03);
+              gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 0.38);
+              osc.connect(gain);
+              gain.connect(audioCtx.destination);
+              osc.start(now + i * 0.09);
+              osc.stop(now + i * 0.09 + 0.4);
+            });
           }
         } catch (e) {}
       }
@@ -1916,9 +1983,318 @@
         return v;
       }
 
+      // ============================================================
+      // 8B. 3D ROCKET LAUNCH MODE (Kid-friendly Countdown & Space Flight)
+      // ============================================================
+      const rocketState = {
+        active: false,
+        phase: 'idle', // 'idle' | 'parked' | 'countdown' | 'flying'
+        fromId: 'earth',
+        toId: 'moon',
+        countdownTimer: 0,
+        lastCountStep: -1,
+        flightProgress: 0,
+        flightDuration: 3.2,
+        startPos: new THREE.Vector3(),
+        ctrl1: new THREE.Vector3(),
+        ctrl2: new THREE.Vector3(),
+        endPos: new THREE.Vector3(),
+        prevPos: new THREE.Vector3(),
+        particleCooldown: 0
+      };
+
+      const rocketGroup = new THREE.Group();
+      rocketGroup.visible = false;
+      scene.add(rocketGroup);
+
+      // Build Q-version 3D Rocket (oriented along +Y locally)
+      let rocketFlameMesh = null;
+      (function buildRocketMesh() {
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.15 });
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4, metalness: 0.1 });
+        const winMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.15 });
+        const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.5 });
+
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 1.35, 20), bodyMat);
+        body.position.y = 0.7;
+        rocketGroup.add(body);
+
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.75, 20), redMat);
+        nose.position.y = 1.75;
+        rocketGroup.add(nose);
+
+        const win = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), winMat);
+        win.position.set(0, 0.9, 0.34);
+        win.scale.set(1, 1, 0.55);
+        rocketGroup.add(win);
+
+        for (let i = 0; i < 3; i++) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.42), redMat);
+          const angle = (i * Math.PI * 2) / 3;
+          fin.position.set(Math.sin(angle) * 0.44, 0.28, Math.cos(angle) * 0.44);
+          fin.rotation.y = angle;
+          rocketGroup.add(fin);
+        }
+
+        const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.25, 16), nozzleMat);
+        nozzle.position.y = 0.0;
+        rocketGroup.add(nozzle);
+
+        const flameMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.92 });
+        rocketFlameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.95, 14), flameMat);
+        rocketFlameMesh.rotation.x = Math.PI;
+        rocketFlameMesh.position.y = -0.52;
+        rocketFlameMesh.visible = false;
+        rocketGroup.add(rocketFlameMesh);
+      })();
+
+      const rocketParticles = [];
+      const rocketParticleGeo = new THREE.SphereGeometry(0.18, 8, 8);
+
+      function spawnRocketParticle(pos, isSmoke) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: isSmoke ? 0xe2e8f0 : (Math.random() > 0.4 ? 0xf97316 : 0xfacc15),
+          transparent: true,
+          opacity: isSmoke ? 0.65 : 0.9
+        });
+        const mesh = new THREE.Mesh(rocketParticleGeo, mat);
+        mesh.position.copy(pos);
+        mesh.position.x += (Math.random() - 0.5) * 0.35;
+        mesh.position.y += (Math.random() - 0.5) * 0.35;
+        mesh.position.z += (Math.random() - 0.5) * 0.35;
+        scene.add(mesh);
+        rocketParticles.push({ mesh, life: 0, maxLife: isSmoke ? 0.85 : 0.55, isSmoke });
+      }
+
+      function getNextRocketTarget(currentId) {
+        const order = ['earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto', 'sun', 'mercury', 'venus'];
+        const idx = order.indexOf(currentId);
+        return order[(idx + 1) % order.length];
+      }
+
+      function placeRocketOnPlanet(id) {
+        const entry = bodyMap[id];
+        if (!entry) return;
+        const pPos = getWorldPos(id);
+        const offset = entry.cfg.radius + 0.55;
+        rocketGroup.position.set(pPos.x, pPos.y + offset, pPos.z);
+        rocketGroup.quaternion.identity();
+        rocketFlameMesh.visible = false;
+      }
+
+      function updateRocketHudUI() {
+        const hud = document.getElementById('rocket-hud');
+        const btnRocket = document.getElementById('btn-rocket');
+        const statusEl = document.getElementById('rocket-status');
+        const fireBtn = document.getElementById('btn-rocket-fire');
+        btnRocket.classList.toggle('active-btn', rocketState.active);
+        if (!rocketState.active) {
+          hud.classList.add('hidden');
+          document.getElementById('rocket-countdown').classList.add('hidden');
+          return;
+        }
+        hud.classList.remove('hidden');
+        const fromName = bodyMap[rocketState.fromId] ? bodyMap[rocketState.fromId].cfg.name : '地球';
+        const toName = bodyMap[rocketState.toId] ? bodyMap[rocketState.toId].cfg.name : '月球';
+        if (rocketState.phase === 'parked') {
+          statusEl.textContent = `🚀 停在${fromName} · 点任意星球或点按钮飞往「${toName}」`;
+          fireBtn.classList.remove('hidden');
+        } else if (rocketState.phase === 'countdown') {
+          statusEl.textContent = `🔥 准备起飞！目标：${toName}`;
+          fireBtn.classList.add('hidden');
+        } else if (rocketState.phase === 'flying') {
+          statusEl.textContent = `🛸 正在飞往 ${toName}...`;
+          fireBtn.classList.add('hidden');
+        }
+      }
+
+      function enterRocketMode() {
+        if (!state.started) dismissLaunchOverlay(false);
+        rocketState.active = true;
+        rocketState.phase = 'parked';
+        rocketState.fromId = state.selectedId || 'earth';
+        rocketState.toId = getNextRocketTarget(rocketState.fromId);
+        rocketGroup.visible = true;
+        placeRocketOnPlanet(rocketState.fromId);
+
+        document.getElementById('info-card').classList.add('info-card-hidden');
+        document.getElementById('btn-overview').classList.remove('active-btn');
+        document.getElementById('mode-subtitle').textContent = '火箭探险模式 · 点星球点火起飞';
+
+        const fromEntry = bodyMap[rocketState.fromId];
+        if (fromEntry) {
+          camRig.desiredRadius = Math.max(7.5, fromEntry.cfg.radius * 3.4);
+          camRig.desiredPhi = 1.12;
+          camRig.autoPhiLerp = true;
+        }
+        updateRocketHudUI();
+        playChime('select');
+        speakText('小火箭准备好啦！快点一个你想去的星球，或者直接点发射吧！', { customKey: 'rocket_ready' });
+      }
+
+      function exitRocketMode() {
+        rocketState.active = false;
+        rocketState.phase = 'idle';
+        rocketGroup.visible = false;
+        rocketFlameMesh.visible = false;
+        updateRocketHudUI();
+      }
+
+      function launchRocketTo(targetId) {
+        if (!rocketState.active || !bodyMap[targetId]) return;
+        if (rocketState.phase === 'countdown' || rocketState.phase === 'flying') return;
+        if (targetId === rocketState.fromId) {
+          targetId = getNextRocketTarget(rocketState.fromId);
+        }
+        rocketState.toId = targetId;
+        rocketState.phase = 'countdown';
+        rocketState.countdownTimer = 2.4;
+        rocketState.lastCountStep = -1;
+
+        document.getElementById('info-card').classList.add('info-card-hidden');
+        updateRocketHudUI();
+        speakText('三、二、一，点火发射！小火箭咻地飞向太空啦！', { customKey: 'rocket_launch' });
+      }
+
+      function cubicBezierVec(p0, p1, p2, p3, t, out) {
+        const u = 1 - t;
+        const tt = t * t;
+        const uu = u * u;
+        const uuu = uu * u;
+        const ttt = tt * t;
+        out.set(0, 0, 0)
+          .addScaledVector(p0, uuu)
+          .addScaledVector(p1, 3 * uu * t)
+          .addScaledVector(p2, 3 * u * tt)
+          .addScaledVector(p3, ttt);
+        return out;
+      }
+
+      function updateRocket(dt) {
+        // Update existing exhaust particles even after landing
+        for (let i = rocketParticles.length - 1; i >= 0; i--) {
+          const p = rocketParticles[i];
+          p.life += dt;
+          const t = p.life / p.maxLife;
+          p.mesh.scale.setScalar(p.isSmoke ? (1 + t * 1.6) : Math.max(0.1, 1 - t));
+          p.mesh.material.opacity = Math.max(0, (1 - t) * (p.isSmoke ? 0.6 : 0.9));
+          if (p.life >= p.maxLife) {
+            scene.remove(p.mesh);
+            p.mesh.material.dispose();
+            rocketParticles.splice(i, 1);
+          }
+        }
+
+        if (!rocketState.active) return;
+
+        if (rocketState.phase === 'parked') {
+          placeRocketOnPlanet(rocketState.fromId);
+          return;
+        }
+
+        if (rocketState.phase === 'countdown') {
+          placeRocketOnPlanet(rocketState.fromId);
+          rocketState.countdownTimer -= dt;
+          const step = Math.max(0, Math.ceil(rocketState.countdownTimer / 0.8));
+          const cdEl = document.getElementById('rocket-countdown');
+          const cdText = document.getElementById('rocket-countdown-text');
+          cdEl.classList.remove('hidden');
+
+          if (step !== rocketState.lastCountStep && step >= 1) {
+            rocketState.lastCountStep = step;
+            cdText.textContent = String(step);
+            cdText.style.transform = 'scale(1.22)';
+            setTimeout(() => { cdText.style.transform = 'scale(1)'; }, 140);
+            playChime('countdown');
+          }
+
+          // Gentle pre-launch vibration & smoke
+          rocketGroup.position.x += (Math.random() - 0.5) * 0.08;
+          rocketGroup.position.z += (Math.random() - 0.5) * 0.08;
+          rocketState.particleCooldown -= dt;
+          if (rocketState.particleCooldown <= 0) {
+            spawnRocketParticle(rocketGroup.position, true);
+            rocketState.particleCooldown = 0.07;
+          }
+
+          if (rocketState.countdownTimer <= 0) {
+            cdText.textContent = '🚀 发射！';
+            setTimeout(() => cdEl.classList.add('hidden'), 550);
+
+            rocketState.phase = 'flying';
+            rocketState.flightProgress = 0;
+            rocketState.startPos.copy(rocketGroup.position);
+            rocketState.prevPos.copy(rocketGroup.position);
+
+            const targetEntry = bodyMap[rocketState.toId];
+            getWorldPos(rocketState.toId, rocketState.endPos);
+            rocketState.endPos.y += targetEntry.cfg.radius + 0.55;
+
+            const dist = rocketState.startPos.distanceTo(rocketState.endPos);
+            rocketState.flightDuration = Math.max(2.4, Math.min(4.6, 1.8 + dist * 0.035));
+            const arcHeight = Math.max(6, dist * 0.35);
+
+            rocketState.ctrl1.lerpVectors(rocketState.startPos, rocketState.endPos, 0.3).add(new THREE.Vector3(0, arcHeight, 0));
+            rocketState.ctrl2.lerpVectors(rocketState.startPos, rocketState.endPos, 0.7).add(new THREE.Vector3(0, arcHeight * 0.8, 0));
+
+            rocketFlameMesh.visible = true;
+            camRig.desiredRadius = 15;
+            playChime('rocket_boost');
+            updateRocketHudUI();
+          }
+          return;
+        }
+
+        if (rocketState.phase === 'flying') {
+          rocketState.flightProgress = Math.min(1, rocketState.flightProgress + dt / rocketState.flightDuration);
+          // Smooth easeInOutCubic
+          const tRaw = rocketState.flightProgress;
+          const t = tRaw < 0.5 ? 4 * tRaw * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 3) / 2;
+
+          // Track moving destination planet in real time!
+          const targetEntry = bodyMap[rocketState.toId];
+          getWorldPos(rocketState.toId, rocketState.endPos);
+          rocketState.endPos.y += targetEntry.cfg.radius + 0.55;
+
+          const newPos = new THREE.Vector3();
+          cubicBezierVec(rocketState.startPos, rocketState.ctrl1, rocketState.ctrl2, rocketState.endPos, t, newPos);
+
+          // Orient rocket +Y along velocity tangent
+          const dir = new THREE.Vector3().subVectors(newPos, rocketState.prevPos);
+          if (dir.lengthSq() > 0.00001) {
+            dir.normalize();
+            rocketGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          }
+
+          rocketGroup.position.copy(newPos);
+          rocketState.prevPos.copy(newPos);
+
+          // Flicker exhaust flame & emit fire particles
+          rocketFlameMesh.scale.set(1, 0.8 + Math.random() * 0.55, 1);
+          rocketState.particleCooldown -= dt;
+          if (rocketState.particleCooldown <= 0) {
+            spawnRocketParticle(rocketGroup.position, false);
+            rocketState.particleCooldown = 0.03;
+          }
+
+          if (rocketState.flightProgress >= 1) {
+            rocketState.phase = 'parked';
+            rocketState.fromId = rocketState.toId;
+            rocketState.toId = getNextRocketTarget(rocketState.fromId);
+            placeRocketOnPlanet(rocketState.fromId);
+            updateRocketHudUI();
+            playChime('rocket_land');
+            showToast(`🎉 小火箭成功降落到${targetEntry.cfg.name}啦！`);
+            selectBody(rocketState.fromId, true);
+          }
+        }
+      }
+
       function updateCameraTransform(dt) {
-        // Compute desired target based on selected planet & demo mode
-        if (state.selectedId && bodyMap[state.selectedId]) {
+        // Compute desired target based on rocket mode or selected planet & demo mode
+        if (rocketState.active && (rocketState.phase === 'flying' || rocketState.phase === 'countdown')) {
+          camRig.desiredTarget.copy(rocketGroup.position);
+        } else if (state.selectedId && bodyMap[state.selectedId]) {
           const entry = bodyMap[state.selectedId];
           if (state.demoMode === 'revolution') {
             if (entry.cfg.parentId) {
@@ -1930,6 +2306,8 @@
           } else {
             getWorldPos(state.selectedId, camRig.desiredTarget);
           }
+        } else if (rocketState.active) {
+          getWorldPos(rocketState.fromId, camRig.desiredTarget);
         } else {
           camRig.desiredTarget.set(0, 0, 0);
         }
@@ -2034,7 +2412,13 @@
         const hits = raycaster.intersectObjects(clickableMeshes, false);
         if (hits.length > 0) {
           const id = hits[0].object.userData.bodyId;
-          if (id) selectBody(id, true);
+          if (id) {
+            if (rocketState.active) {
+              launchRocketTo(id);
+            } else {
+              selectBody(id, true);
+            }
+          }
         }
       }
 
@@ -2084,7 +2468,11 @@
           btn.appendChild(label);
           btn.addEventListener('click', () => {
             if (!state.started) dismissLaunchOverlay(false);
-            selectBody(cfg.id, true);
+            if (rocketState.active) {
+              launchRocketTo(cfg.id);
+            } else {
+              selectBody(cfg.id, true);
+            }
           });
           dock.appendChild(btn);
         });
@@ -2234,6 +2622,7 @@
       }
 
       function returnToOverview() {
+        if (rocketState.active) exitRocketMode();
         state.selectedId = null;
         state.demoMode = 'closeup';
         stopSpeaking();
@@ -2302,6 +2691,12 @@
       document.getElementById('btn-overview').addEventListener('click', returnToOverview);
       document.getElementById('btn-close-card').addEventListener('click', returnToOverview);
       document.getElementById('btn-meteor').addEventListener('click', () => spawnMeteor(true));
+      document.getElementById('btn-rocket').addEventListener('click', () => {
+        if (rocketState.active) exitRocketMode();
+        else enterRocketMode();
+      });
+      document.getElementById('btn-rocket-fire').addEventListener('click', () => launchRocketTo(rocketState.toId));
+      document.getElementById('btn-rocket-exit').addEventListener('click', exitRocketMode);
       document.getElementById('btn-play-pause').addEventListener('click', togglePause);
       document.getElementById('btn-speed').addEventListener('click', cycleSpeed);
       document.getElementById('btn-labels').addEventListener('click', toggleLabels);
@@ -2632,6 +3027,7 @@
           camRig.theta += dt * 0.08;
         }
 
+        updateRocket(dt);
         updateCameraTransform(dt);
         renderer.render(scene, camera);
         updateLabels();
