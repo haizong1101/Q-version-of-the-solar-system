@@ -1341,10 +1341,35 @@
 
         stopSpeaking();
 
-        // 1. If a custom Doubao / parent recording exists for this planet+slot, play it first!
-        if (customKey && customAudioUrls[customKey]) {
+        const fallbackToTTS = () => {
+          if (!text || !('speechSynthesis' in window)) {
+            setSpeakingIndicator(false);
+            return;
+          }
           try {
-            const audio = new Audio(customAudioUrls[customKey]);
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'zh-CN';
+            utter.rate = speechRate;
+            utter.pitch = 1.0; // Natural pitch avoids robotic metallic distortion
+            utter.volume = 1.0;
+            if (!preferredVoice) preferredVoice = pickChineseVoice();
+            if (preferredVoice) utter.voice = preferredVoice;
+            utter.onstart = () => setSpeakingIndicator(true, boxId);
+            utter.onend = () => setSpeakingIndicator(false);
+            utter.onerror = () => setSpeakingIndicator(false);
+            window.speechSynthesis.speak(utter);
+          } catch (e) {
+            setSpeakingIndicator(false);
+          }
+        };
+
+        const playCandidates = (urls, idx) => {
+          if (idx >= urls.length) {
+            fallbackToTTS();
+            return;
+          }
+          try {
+            const audio = new Audio(urls[idx]);
             activeAudioPlayer = audio;
             setSpeakingIndicator(true, boxId);
             audio.onended = () => {
@@ -1353,30 +1378,29 @@
             };
             audio.onerror = () => {
               activeAudioPlayer = null;
-              setSpeakingIndicator(false);
+              playCandidates(urls, idx + 1);
             };
-            audio.play().catch(() => setSpeakingIndicator(false));
-            return;
-          } catch (e) {}
+            audio.play().catch(() => {
+              activeAudioPlayer = null;
+              playCandidates(urls, idx + 1);
+            });
+          } catch (e) {
+            playCandidates(urls, idx + 1);
+          }
+        };
+
+        // 1. Custom Doubao/parent recording -> 2. Static repo audio (.mp3/.wav) -> 3. Browser speechSynthesis
+        if (customKey) {
+          const candidates = [];
+          if (customAudioUrls[customKey]) {
+            candidates.push(customAudioUrls[customKey]);
+          }
+          candidates.push(`./audio/${customKey}.mp3`, `./audio/${customKey}.wav`);
+          playCandidates(candidates, 0);
+          return;
         }
 
-        // 2. Otherwise use the highest-ranked natural Chinese TTS voice with unaltered natural pitch (1.0)
-        if (!text || !('speechSynthesis' in window)) return;
-        try {
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = 'zh-CN';
-          utter.rate = speechRate;
-          utter.pitch = 1.0; // Natural pitch avoids robotic metallic distortion
-          utter.volume = 1.0;
-          if (!preferredVoice) preferredVoice = pickChineseVoice();
-          if (preferredVoice) utter.voice = preferredVoice;
-          utter.onstart = () => setSpeakingIndicator(true, boxId);
-          utter.onend = () => setSpeakingIndicator(false);
-          utter.onerror = () => setSpeakingIndicator(false);
-          window.speechSynthesis.speak(utter);
-        } catch (e) {
-          setSpeakingIndicator(false);
-        }
+        fallbackToTTS();
       }
 
       function playChime(type) {
@@ -2269,7 +2293,7 @@
         // Launch a welcoming shooting star!
         setTimeout(() => spawnMeteor(false), 700);
         if (playWelcomeVoice) {
-          speakText('欢迎来到太阳系！点一点发光的星球，听听它们的故事，看看它们怎么自转和公转吧！');
+          speakText('欢迎来到太阳系！点一点发光的星球，听听它们的故事，看看它们怎么自转和公转吧！', { customKey: 'welcome' });
         }
       }
 
@@ -2311,7 +2335,7 @@
         if (!state.selectedId || !bodyMap[state.selectedId]) return;
         const cfg = bodyMap[state.selectedId].cfg;
         const descPart = (cfg.en.split('·')[1] || '').trim();
-        speakSelected(`这是${cfg.name}，它是${cfg.badge}，${descPart}！`, 'box-header', null);
+        speakSelected(`这是${cfg.name}，它是${cfg.badge}，${descPart}！`, 'box-header', 'intro');
       });
 
       document.getElementById('demo-callout').addEventListener('click', () => {
